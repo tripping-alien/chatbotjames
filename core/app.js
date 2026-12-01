@@ -36,7 +36,7 @@ import {
     appendErrorToChat,
     renderChatLog as coreRender
 } from './message-renderer.js';
-import { setupModelPanel, updateModelInfo, refreshPresetCards } from './model-panel.js';
+import { setupModelPanel, updateModelInfo, refreshPresetCards, getSavedCustomPresets, getSavedCloudConfig } from './model-panel.js';
 import { UserInputProcessor } from './input-processor.js';
 import { systemDiagnostics } from './diagnostics.js';
 import { errorBoundary } from './error-boundary.js';
@@ -400,6 +400,7 @@ workerController.onModelInfo = (data) => {
 };
 
 workerController.onWarmStart = (preset) => {
+    if (workerController.isCloudActive()) return;
     if (preset) {
         globalState.activePresetId = preset.id;
         globalState.selectedPresetId = preset.id;
@@ -432,6 +433,7 @@ workerController.onModelFallback = (data) => {
 };
 
 workerController.onDownloadProgress = (loaded, total, file) => {
+    if (workerController.isCloudActive()) return;
     const percent = total ? (loaded / total * 100) : 0;
     uiManager.updateProgress(percent);
     const mbLoaded = (loaded / 1024 / 1024).toFixed(1);
@@ -441,6 +443,10 @@ workerController.onDownloadProgress = (loaded, total, file) => {
 };
 
 workerController.onWorkerDone = (data) => {
+    if (workerController.isCloudActive()) {
+        if (window._chatsLoadedForRecovery) initRecovery();
+        return;
+    }
     if (data && data.backend) {
         const backend = data.backend === 'webgpu' ? 'WebGPU' : 'WASM (CPU)';
         const deviceTag = data.isTV ? ' · TV Mode' : data.isMobile ? ' · Lightweight Mode' : '';
@@ -1629,6 +1635,10 @@ if (document.readyState === 'loading') {
     try {
         await initConfigCache();
         uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
+        const _savedCloud = getSavedCloudConfig();
+        if (_savedCloud && _savedCloud.enabled && _savedCloud.apiKey && _savedCloud.model) {
+            workerController.setCloudConfig(_savedCloud);
+        }
         const _savedLastPresetId = safeLocalStorage.getItem('james-last-preset-id');
         if (_savedLastPresetId) {
             globalState.selectedPresetId = _savedLastPresetId;
@@ -1638,7 +1648,17 @@ if (document.readyState === 'loading') {
             globalState.activePresetId = 'lite-smollm-135m-q4';
         }
         workerController.initWorkers(safeLocalStorage);
-        uiManager.updateStatusText(_savedLastPresetId ? 'RESUMING LAST MODEL…' : 'INITIALIZING...');
+        if (workerController.isCloudActive()) {
+            const label = `☁️ Cloud: ${_savedCloud.model}`;
+            uiManager.updateActiveModelLabel(label);
+            uiManager.updateStatusMeta(`Cloud API Ready (${_savedCloud.provider} · ${_savedCloud.model})`);
+            uiManager.updateStatusText('READY');
+            uiManager.updateProgress(100);
+            globalState.isModelLoading = false;
+            uiManager.setLoadingState(false, (v) => globalState.isGeneratingUI = v);
+        } else {
+            uiManager.updateStatusText(_savedLastPresetId ? 'RESUMING LAST MODEL…' : 'INITIALIZING...');
+        }
 
         await chatManager.loadSavedChats(
             (await import('./chat-db.js')).migrateFromLocalStorage,
@@ -1735,7 +1755,14 @@ setupMessageRenderer({
 });
 
 setupModelPanel({
-    onApplyModel: (selectedId) => {
+    onApplyModel: (selectedId, customPreset = null) => {
+        // Switching to a local or custom HF model disables Cloud BYOK routing
+        workerController.setCloudConfig(null);
+        try {
+            const prev = getSavedCloudConfig();
+            if (prev) safeLocalStorage.setItem('james-byok-config', JSON.stringify({ ...prev, enabled: false }));
+        } catch (_) {}
+
         // Abort any in-progress generation so the worker is free to re-init
         _cannedGenActive = false;
         globalState.cannedGenId++;
@@ -1753,12 +1780,37 @@ setupModelPanel({
             }
             workerController.activeGenerations.clear();
         }
+        const resolvedCustom = customPreset || getSavedCustomPresets().find(p => p.id === selectedId) || null;
         uiManager.updateProgress(0);
-        uiManager.updateStatusMeta('Loading selected model…');
+        uiManager.updateStatusMeta(`Loading ${resolvedCustom ? resolvedCustom.label : 'selected model'}…`);
         globalState.isModelLoading = true;
         uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
         uiManager.updateStatusText('LOADING MODEL…');
-        workerController.worker.postMessage({ type: 'init', forcePresetId: selectedId, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        workerController.worker.postMessage({
+            type: 'init',
+            forcePresetId: selectedId,
+            forcePresetObj: resolvedCustom,
+            screenWidth: window.screen?.width,
+            maxTouchPoints: navigator.maxTouchPoints
+        });
+    },
+    onApplyCloud: (cloudConfig) => {
+        workerController.setCloudConfig(cloudConfig);
+        globalState.isModelLoading = false;
+        uiManager.setLoadingState(false, (v) => globalState.isGeneratingUI = v);
+        uiManager.updateProgress(100);
+        uiManager.updateActiveModelLabel(`☁️ Cloud: ${cloudConfig.model}`);
+        uiManager.updateStatusMeta(`Cloud API Ready (${cloudConfig.provider} · ${cloudConfig.model})`);
+        uiManager.updateStatusText('READY');
+    },
+    onDisableCloud: () => {
+        workerController.setCloudConfig(null);
+        const fallbackId = globalState.activePresetId || 'lite-smollm-135m-q4';
+        uiManager.updateStatusMeta('Restoring on-device AI…');
+        uiManager.updateStatusText('READY');
+        updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
+        const match = globalState.presets.find(p => p.id === fallbackId);
+        if (match) uiManager.updateActiveModelLabel(match.label);
     }
 });
 

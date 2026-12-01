@@ -66,7 +66,7 @@ async function initializeModel(provider, dtype, model) {
     });
 }
 
-async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null, lastPresetId = null, wasmCaps = null) {
+async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null, lastPresetId = null, wasmCaps = null, forcePresetObj = null) {
     const { hasGpu } = gpuInfo;
     const isConstrained = isMobile || isTV;
     const ramGB = getDeviceRamGB();
@@ -77,8 +77,10 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
 
     let lastError = null;
 
-    if (forcePresetId) {
-        const targetPreset = MODEL_PRESETS.find(p => p.id === forcePresetId);
+    if (forcePresetId || forcePresetObj) {
+        const targetPreset = (forcePresetObj && forcePresetObj.model)
+            ? forcePresetObj
+            : MODEL_PRESETS.find(p => p.id === forcePresetId);
         if (!targetPreset) throw new Error(`Unknown preset id: ${forcePresetId}`);
         self.postMessage({ status: 'warm-start', preset: targetPreset });
 
@@ -259,10 +261,11 @@ self.onmessage = async (e) => {
 
     if (type === 'init') {
         const requestedPresetId = e.data.forcePresetId || null;
+        const requestedPresetObj = e.data.forcePresetObj || null;
         // If an init is already in-flight, abort its downloads immediately and
         // queue the new preset — it will run as soon as the current init unwinds.
         if (_initLock) {
-            _pendingInitPreset = requestedPresetId;
+            _pendingInitPreset = { presetId: requestedPresetId, presetObj: requestedPresetObj };
             // Cancel any in-flight chunk fetches so we don't waste bandwidth
             // downloading a model the user just switched away from.
             if (typeof self.abortDownloads === 'function') self.abortDownloads();
@@ -270,7 +273,7 @@ self.onmessage = async (e) => {
             return;
         }
 
-        async function runInit(presetId) {
+        async function runInit(presetId, presetObj) {
             _initLock = true;
             _pendingInitPreset = null;
             isAborted = true;
@@ -292,7 +295,8 @@ self.onmessage = async (e) => {
                     gpuInfo, mobile, tv,
                     presetId,
                     presetId ? null : (e.data.lastPresetId || null),
-                    wasmCaps
+                    wasmCaps,
+                    presetObj
                 );
             } catch (err) {
                 // Ignore AbortErrors — they mean the user switched models mid-download
@@ -304,12 +308,12 @@ self.onmessage = async (e) => {
                 // If a new switch arrived while we were loading, run it now.
                 if (_pendingInitPreset !== null) {
                     const next = _pendingInitPreset;
-                    runInit(next);
+                    runInit(next.presetId, next.presetObj);
                 }
             }
         }
 
-        runInit(requestedPresetId);
+        runInit(requestedPresetId, requestedPresetObj);
         return;
     }
 

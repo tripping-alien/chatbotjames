@@ -373,49 +373,141 @@
             <button id="modelPanelClose" class="icon-btn" aria-label="Close">✕</button>
         </div>
 
-        <div id="gpuStatusCard" class="gpu-status-card">
-            <div class="gpu-status-icon" id="gpuStatusIcon">⏳</div>
-            <div class="gpu-status-body">
-                <div class="gpu-status-title" id="gpuStatusTitle">Detecting Hardware…</div>
-                <div class="gpu-status-detail" id="gpuStatusDetail">Checking WebGPU and WebAssembly availability</div>
+        <div class="model-panel-scroll">
+            <div id="gpuStatusCard" class="gpu-status-card">
+                <div class="gpu-status-icon" id="gpuStatusIcon">⏳</div>
+                <div class="gpu-status-body">
+                    <div class="gpu-status-title" id="gpuStatusTitle">Detecting Hardware…</div>
+                    <div class="gpu-status-detail" id="gpuStatusDetail">Checking WebGPU and WebAssembly availability</div>
+                </div>
+                <div class="gpu-status-badge" id="gpuStatusBadge">—</div>
             </div>
-            <div class="gpu-status-badge" id="gpuStatusBadge">—</div>
-        </div>
 
-        <details id="hwDetails" class="hw-details">
-            <summary class="hw-summary">🔍 Hardware &amp; WebAssembly Diagnostics</summary>
-            <div class="hw-body">
-                <div class="hw-section-title">WebAssembly Capabilities</div>
-                <div class="hw-caps-grid" id="wasmCapsGrid">
-                    <span class="hw-cap" id="capMem64" title="Memory64 (64-bit address space)">Memory64</span>
-                    <span class="hw-cap" id="capSimd" title="Fixed-width 128-bit SIMD">SIMD</span>
-                    <span class="hw-cap" id="capThreads" title="Threads / SharedArrayBuffer">Threads</span>
-                    <span class="hw-cap" id="capBulk" title="Bulk memory operations">Bulk Memory</span>
-                    <span class="hw-cap" id="capMulti" title="Multi-value returns">Multi-Value</span>
-                    <span class="hw-cap" id="capExceptions" title="Native exception handling">Exceptions</span>
-                    <span class="hw-cap" id="capGc" title="Wasm Garbage Collection">GC</span>
+            <details id="hwDetails" class="hw-details">
+                <summary class="hw-summary">🔍 Hardware &amp; WebAssembly Diagnostics</summary>
+                <div class="hw-body">
+                    <div class="hw-section-title">WebAssembly Capabilities</div>
+                    <div class="hw-caps-grid" id="wasmCapsGrid">
+                        <span class="hw-cap" id="capMem64" title="Memory64 (64-bit address space)">Memory64</span>
+                        <span class="hw-cap" id="capSimd" title="Fixed-width 128-bit SIMD">SIMD</span>
+                        <span class="hw-cap" id="capThreads" title="Threads / SharedArrayBuffer">Threads</span>
+                        <span class="hw-cap" id="capBulk" title="Bulk memory operations">Bulk Memory</span>
+                        <span class="hw-cap" id="capMulti" title="Multi-value returns">Multi-Value</span>
+                        <span class="hw-cap" id="capExceptions" title="Native exception handling">Exceptions</span>
+                        <span class="hw-cap" id="capGc" title="Wasm Garbage Collection">GC</span>
+                    </div>
+
+                    <div class="hw-section-title">GPU &amp; Adapter</div>
+                    <div class="hw-kv-list" id="gpuDetailsList">
+                        <div class="hw-kv"><span class="hw-k">Vendor</span><span class="hw-v" id="hwGpuVendor">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Architecture</span><span class="hw-v" id="hwGpuArch">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Device</span><span class="hw-v" id="hwGpuDevice">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Max Buffer</span><span class="hw-v" id="hwGpuBuffer">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Max Storage</span><span class="hw-v" id="hwGpuStorage">—</span></div>
+                    </div>
+
+                    <div class="hw-section-title">Browser &amp; Engine</div>
+                    <div class="hw-kv-list" id="browserDetailsList">
+                        <div class="hw-kv"><span class="hw-k">Browser</span><span class="hw-v" id="hwBrowser">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Engine</span><span class="hw-v" id="hwEngine">—</span></div>
+                    </div>
                 </div>
+            </details>
 
-                <div class="hw-section-title">GPU &amp; Adapter</div>
-                <div class="hw-kv-list" id="gpuDetailsList">
-                    <div class="hw-kv"><span class="hw-k">Vendor</span><span class="hw-v" id="hwGpuVendor">—</span></div>
-                    <div class="hw-kv"><span class="hw-k">Architecture</span><span class="hw-v" id="hwGpuArch">—</span></div>
-                    <div class="hw-kv"><span class="hw-k">Device</span><span class="hw-v" id="hwGpuDevice">—</span></div>
-                    <div class="hw-kv"><span class="hw-k">Max Buffer</span><span class="hw-v" id="hwGpuBuffer">—</span></div>
-                    <div class="hw-kv"><span class="hw-k">Max Storage</span><span class="hw-v" id="hwGpuStorage">—</span></div>
+            <div class="model-tabs" role="tablist" aria-label="Model Source">
+                <button type="button" class="model-tab active" data-tab="local" role="tab" aria-selected="true">🤖 Local Models</button>
+                <button type="button" class="model-tab" data-tab="custom" role="tab" aria-selected="false">🔗 Custom HF Model</button>
+                <button type="button" class="model-tab" data-tab="cloud" role="tab" aria-selected="false">☁️ Own API Key</button>
+            </div>
+
+            <!-- Tab 1: Built-in + Saved Local Models -->
+            <div id="tabLocalModels" class="model-tab-pane active">
+                <div class="model-toolbar">
+                    <div class="model-filters" id="modelFilters">
+                        <button type="button" class="filter-chip active" data-filter="all">All</button>
+                        <button type="button" class="filter-chip" data-filter="cached">⚡ Cached (<span id="cachedCountBadge">0</span>)</button>
+                        <button type="button" class="filter-chip" data-filter="gpu">GPU</button>
+                        <button type="button" class="filter-chip" data-filter="cpu">CPU</button>
+                    </div>
                 </div>
-
-                <div class="hw-section-title">Browser &amp; Engine</div>
-                <div class="hw-kv-list" id="browserDetailsList">
-                    <div class="hw-kv"><span class="hw-k">Browser</span><span class="hw-v" id="hwBrowser">—</span></div>
-                    <div class="hw-kv"><span class="hw-k">Engine</span><span class="hw-v" id="hwEngine">—</span></div>
+                <div id="modelPresetList" class="model-preset-list">
+                    <div class="preset-placeholder">Loading presets…</div>
                 </div>
             </div>
-        </details>
 
-        <div class="model-panel-section-title">🤖 Available Models</div>
-        <div id="modelPresetList" class="model-preset-list">
-            <div class="preset-placeholder">Loading presets…</div>
+            <!-- Tab 2: Custom Hugging Face Model Link -->
+            <div id="tabCustomModel" class="model-tab-pane" hidden>
+                <div class="custom-model-card">
+                    <div class="form-field">
+                        <label for="customModelInput">Hugging Face Model Repo or URL (ONNX-compatible)</label>
+                        <input id="customModelInput" type="text" placeholder="onnx-community/Qwen2.5-3B-Instruct or https://huggingface.co/..." />
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label for="customModelBackend">Backend</label>
+                            <select id="customModelBackend">
+                                <option value="webgpu">WebGPU (Fast GPU)</option>
+                                <option value="wasm">WASM (CPU)</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="customModelDtype">Quantization</label>
+                            <select id="customModelDtype">
+                                <option value="q4f16">q4f16 (Recommended GPU)</option>
+                                <option value="q4">q4 (Compact / CPU)</option>
+                                <option value="q8">q8 (Higher Quality)</option>
+                                <option value="fp16">fp16</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label for="customModelLabel">Display Name (optional)</label>
+                        <input id="customModelLabel" type="text" placeholder="e.g. My Custom Qwen 3B" />
+                    </div>
+                    <div id="customModelError" class="panel-inline-msg" hidden></div>
+                    <div class="custom-model-actions">
+                        <button type="button" id="loadCustomModelBtn" class="apply-model-btn">Save &amp; Load Model</button>
+                    </div>
+                </div>
+                <div id="savedCustomList" class="saved-custom-list"></div>
+            </div>
+
+            <!-- Tab 3: Bring Your Own API Key (Cloud BYOK) -->
+            <div id="tabCloudApi" class="model-tab-pane" hidden>
+                <div class="custom-model-card">
+                    <p class="byok-privacy-note">🔒 Your API key stays strictly in this browser's localStorage and calls your chosen provider directly — never sent to JAMES servers.</p>
+                    <div class="form-field">
+                        <label for="byokProviderSelect">Provider</label>
+                        <select id="byokProviderSelect">
+                            <option value="openai">OpenAI</option>
+                            <option value="gemini">Google Gemini</option>
+                            <option value="anthropic">Anthropic Claude</option>
+                            <option value="openrouter">OpenRouter</option>
+                            <option value="custom">Custom OpenAI-Compatible URL</option>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="byokBaseUrlInput">API Base URL</label>
+                        <input id="byokBaseUrlInput" type="url" placeholder="https://api.openai.com/v1" />
+                    </div>
+                    <div class="form-field">
+                        <label for="byokModelInput">Model ID</label>
+                        <input id="byokModelInput" type="text" placeholder="gpt-4o-mini" />
+                    </div>
+                    <div class="form-field">
+                        <label for="byokApiKeyInput">API Key</label>
+                        <div class="key-input-wrap">
+                            <input id="byokApiKeyInput" type="password" placeholder="sk-..." autocomplete="off" />
+                            <button type="button" id="toggleApiKeyVisBtn" class="pill-mini-btn" aria-label="Toggle API key visibility">Show</button>
+                        </div>
+                    </div>
+                    <div id="byokStatusMsg" class="panel-inline-msg" hidden></div>
+                    <div class="custom-model-actions">
+                        <button type="button" id="enableCloudApiBtn" class="apply-model-btn">Use Cloud API</button>
+                        <button type="button" id="disableCloudApiBtn" class="secondary-panel-btn">Use Local AI</button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="model-panel-footer">
@@ -423,7 +515,7 @@
                 <div class="active-model-title">🟢 Current Model</div>
                 <span id="activeModelLabel" class="active-model-label">No model loaded yet</span>
             </div>
-            <button id="applyModelBtn" class="apply-model-btn" disabled>Apply & Reload</button>
+            <button id="applyModelBtn" class="apply-model-btn" disabled>Apply &amp; Reload</button>
         </div>
     </div>
 

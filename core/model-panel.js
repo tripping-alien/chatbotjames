@@ -1,12 +1,27 @@
 // ─── Model Selection Panel ────────────────────────────────────────────────────
+import {
+    buildCustomPreset,
+    extractCachedModelsFromUrls,
+    getProviderTemplate
+} from './model-config-utils.js';
+
+const STORAGE_CUSTOM_MODELS = 'james-custom-models';
+const STORAGE_BYOK_CONFIG = 'james-byok-config';
+const MODEL_CACHE_NAME = 'JAMES-model-cache-v3';
 
 let _gpuInfo = null;
 let _wasmCaps = null;
 let _presets = [];
+let _customPresets = [];
+let _cachedPresetIds = new Set();
+let _cachedRepoIds = new Set();
 let _activePresetId = null;
 let _selectedPresetId = null;
 let _deviceRamGB = 4;
+let _activeFilter = 'all';
 let _onApplyModel = null;
+let _onApplyCloud = null;
+let _onDisableCloud = null;
 
 const modelPanel = document.getElementById('modelPanel');
 const modelPanelOverlay = document.getElementById('modelPanelOverlay');
@@ -14,8 +29,93 @@ const modelPanelBtn = document.getElementById('modelPanelBtn');
 const modelPanelClose = document.getElementById('modelPanelClose');
 const applyModelBtn = document.getElementById('applyModelBtn');
 
+function safeReadJson(key, fallback) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function safeWriteJson(key, val) {
+    try {
+        localStorage.setItem(key, JSON.stringify(val));
+    } catch (_) {}
+}
+
+export function getSavedCustomPresets() {
+    const list = safeReadJson(STORAGE_CUSTOM_MODELS, []);
+    return Array.isArray(list) ? list : [];
+}
+
+export function getSavedCloudConfig() {
+    const cfg = safeReadJson(STORAGE_BYOK_CONFIG, null);
+    return cfg && typeof cfg === 'object' ? cfg : null;
+}
+
+function getAllPresets() {
+    const merged = [..._presets];
+    for (const c of _customPresets) {
+        if (c && !merged.some(p => p.id === c.id)) merged.push(c);
+    }
+    return merged;
+}
+
+export async function refreshCacheStatus() {
+    if (typeof caches === 'undefined') return;
+    try {
+        const cache = await caches.open(MODEL_CACHE_NAME);
+        const keys = await cache.keys();
+        const urls = keys.map(r => r.url);
+        const { cachedRepoIds, cachedPresetIds } = extractCachedModelsFromUrls(urls, getAllPresets());
+        _cachedRepoIds = cachedRepoIds;
+        _cachedPresetIds = cachedPresetIds;
+    } catch (_) {
+        _cachedRepoIds = new Set();
+        _cachedPresetIds = new Set();
+    }
+    const cachedBadge = document.getElementById('cachedCountBadge');
+    if (cachedBadge) cachedBadge.textContent = String(_cachedPresetIds.size);
+    renderModelListOnly();
+}
+
+async function purgeModelCache(repoId) {
+    if (typeof caches === 'undefined' || !repoId) return;
+    try {
+        const cache = await caches.open(MODEL_CACHE_NAME);
+        const keys = await cache.keys();
+        for (const req of keys) {
+            if (req.url.includes(repoId)) {
+                await cache.delete(req);
+            }
+        }
+    } catch (_) {}
+    await refreshCacheStatus();
+}
+
+function switchTab(tabKey) {
+    document.querySelectorAll('.model-tab').forEach(btn => {
+        const isMatch = btn.dataset.tab === tabKey;
+        btn.classList.toggle('active', isMatch);
+        btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    const panes = {
+        local: document.getElementById('tabLocalModels'),
+        custom: document.getElementById('tabCustomModel'),
+        cloud: document.getElementById('tabCloudApi')
+    };
+    for (const [k, el] of Object.entries(panes)) {
+        if (el) el.hidden = (k !== tabKey);
+    }
+}
+
 export function setupModelPanel(options = {}) {
     if (options.onApplyModel) _onApplyModel = options.onApplyModel;
+    if (options.onApplyCloud) _onApplyCloud = options.onApplyCloud;
+    if (options.onDisableCloud) _onDisableCloud = options.onDisableCloud;
+
+    _customPresets = getSavedCustomPresets();
 
     modelPanelBtn?.addEventListener('click', openModelPanel);
     modelPanelClose?.addEventListener('click', closeModelPanel);
@@ -23,9 +123,127 @@ export function setupModelPanel(options = {}) {
 
     applyModelBtn?.addEventListener('click', () => {
         if (!_selectedPresetId || _selectedPresetId === _activePresetId) return;
+        const customMatch = _customPresets.find(p => p.id === _selectedPresetId) || null;
         closeModelPanel();
-        if (_onApplyModel) _onApplyModel(_selectedPresetId);
+        if (_onApplyModel) _onApplyModel(_selectedPresetId, customMatch);
     });
+
+    document.querySelectorAll('.model-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('#modelFilters .filter-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+            _activeFilter = chip.dataset.filter || 'all';
+            document.querySelectorAll('#modelFilters .filter-chip').forEach(c => {
+                c.classList.toggle('active', c === chip);
+            });
+            renderModelListOnly();
+        });
+    });
+
+    // Custom HF Model Form
+    const loadCustomBtn = document.getElementById('loadCustomModelBtn');
+    const customInput = document.getElementById('customModelInput');
+    const customBackend = document.getElementById('customModelBackend');
+    const customDtype = document.getElementById('customModelDtype');
+    const customLabel = document.getElementById('customModelLabel');
+    const customErr = document.getElementById('customModelError');
+
+    loadCustomBtn?.addEventListener('click', () => {
+        const preset = buildCustomPreset({
+            repoId: customInput?.value || '',
+            backend: customBackend?.value || 'webgpu',
+            dtype: customDtype?.value || 'q4f16',
+            label: customLabel?.value || ''
+        });
+        if (!preset) {
+            if (customErr) {
+                customErr.hidden = false;
+                customErr.textContent = 'Enter a valid Hugging Face repo (owner/repo) or URL.';
+            }
+            return;
+        }
+        if (customErr) customErr.hidden = true;
+        _customPresets = [preset, ..._customPresets.filter(p => p.id !== preset.id)];
+        safeWriteJson(STORAGE_CUSTOM_MODELS, _customPresets);
+        _selectedPresetId = preset.id;
+        renderSavedCustomList();
+        renderModelListOnly();
+        closeModelPanel();
+        if (_onApplyModel) _onApplyModel(preset.id, preset);
+    });
+
+    // BYOK Cloud API Form
+    const providerSel = document.getElementById('byokProviderSelect');
+    const baseUrlInput = document.getElementById('byokBaseUrlInput');
+    const modelInput = document.getElementById('byokModelInput');
+    const apiKeyInput = document.getElementById('byokApiKeyInput');
+    const toggleKeyBtn = document.getElementById('toggleApiKeyVisBtn');
+    const enableCloudBtn = document.getElementById('enableCloudApiBtn');
+    const disableCloudBtn = document.getElementById('disableCloudApiBtn');
+    const byokMsg = document.getElementById('byokStatusMsg');
+
+    const savedCloud = getSavedCloudConfig();
+    if (savedCloud) {
+        if (providerSel && savedCloud.provider) providerSel.value = savedCloud.provider;
+        if (baseUrlInput && savedCloud.baseUrl) baseUrlInput.value = savedCloud.baseUrl;
+        if (modelInput && savedCloud.model) modelInput.value = savedCloud.model;
+        if (apiKeyInput && savedCloud.apiKey) apiKeyInput.value = savedCloud.apiKey;
+    } else if (providerSel) {
+        const tpl = getProviderTemplate(providerSel.value);
+        if (baseUrlInput) baseUrlInput.value = tpl.baseUrl;
+        if (modelInput) modelInput.value = tpl.defaultModel;
+    }
+
+    providerSel?.addEventListener('change', () => {
+        const tpl = getProviderTemplate(providerSel.value);
+        if (baseUrlInput) baseUrlInput.value = tpl.baseUrl;
+        if (modelInput) modelInput.value = tpl.defaultModel;
+    });
+
+    toggleKeyBtn?.addEventListener('click', () => {
+        if (!apiKeyInput) return;
+        const hidden = apiKeyInput.type === 'password';
+        apiKeyInput.type = hidden ? 'text' : 'password';
+        toggleKeyBtn.textContent = hidden ? 'Hide' : 'Show';
+    });
+
+    enableCloudBtn?.addEventListener('click', () => {
+        const provider = providerSel?.value || 'openai';
+        const baseUrl = (baseUrlInput?.value || '').trim();
+        const model = (modelInput?.value || '').trim();
+        const apiKey = (apiKeyInput?.value || '').trim();
+        if (!baseUrl || !model || !apiKey) {
+            if (byokMsg) {
+                byokMsg.hidden = false;
+                byokMsg.textContent = 'Please provide Base URL, Model ID, and API Key.';
+            }
+            return;
+        }
+        const cfg = { enabled: true, provider, baseUrl, model, apiKey };
+        safeWriteJson(STORAGE_BYOK_CONFIG, cfg);
+        if (byokMsg) {
+            byokMsg.hidden = false;
+            byokMsg.textContent = `Cloud API enabled (${model}).`;
+        }
+        closeModelPanel();
+        if (_onApplyCloud) _onApplyCloud(cfg);
+    });
+
+    disableCloudBtn?.addEventListener('click', () => {
+        const prev = getSavedCloudConfig() || {};
+        const nextCfg = { ...prev, enabled: false };
+        safeWriteJson(STORAGE_BYOK_CONFIG, nextCfg);
+        if (byokMsg) {
+            byokMsg.hidden = false;
+            byokMsg.textContent = 'Switched back to private on-device AI.';
+        }
+        closeModelPanel();
+        if (_onDisableCloud) _onDisableCloud();
+    });
+
+    renderSavedCustomList();
 }
 
 let _modelPanelReturnFocus = null;
@@ -34,7 +252,8 @@ export function openModelPanel() {
     _modelPanelReturnFocus = document.activeElement;
     modelPanel?.classList.add('open');
     modelPanelOverlay?.classList.add('visible');
-    // Move focus into the dialog for keyboard users
+    refreshCacheStatus();
+    renderSavedCustomList();
     requestAnimationFrame(() => {
         const first = modelPanel?.querySelector('button, [href], [tabindex]:not([tabindex="-1"])');
         (first || modelPanelClose)?.focus();
@@ -44,7 +263,6 @@ export function openModelPanel() {
 export function closeModelPanel() {
     modelPanel?.classList.remove('open');
     modelPanelOverlay?.classList.remove('visible');
-    // Restore focus to the control that opened the panel
     if (_modelPanelReturnFocus && typeof _modelPanelReturnFocus.focus === 'function') {
         _modelPanelReturnFocus.focus();
     }
@@ -59,6 +277,44 @@ export function updateModelInfo(data) {
     if (data.activePresetId !== undefined) _activePresetId = data.activePresetId;
     if (data.selectedPresetId !== undefined) _selectedPresetId = data.selectedPresetId;
     renderModelPanel();
+}
+
+function renderSavedCustomList() {
+    const container = document.getElementById('savedCustomList');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!_customPresets.length) return;
+
+    const title = document.createElement('div');
+    title.className = 'preset-group-title';
+    title.textContent = '💾 Saved Custom Models';
+    container.appendChild(title);
+
+    for (const preset of _customPresets) {
+        const el = document.createElement('div');
+        el.className = 'preset-card';
+        const isCached = _cachedRepoIds.has(preset.model);
+        el.innerHTML = `
+            <div class="preset-info">
+                <div class="preset-label">${preset.label}<span class="preset-custom-badge">CUSTOM</span>${isCached ? '<span class="preset-cached-badge">⚡ Cached</span>' : ''}</div>
+                <div class="preset-tags">${preset.model} · ${preset.backend.toUpperCase()} · ${preset.dtype.toUpperCase()}</div>
+            </div>
+            <button type="button" class="preset-purge-btn">Remove</button>
+        `;
+        el.querySelector('.preset-purge-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            _customPresets = _customPresets.filter(p => p.id !== preset.id);
+            safeWriteJson(STORAGE_CUSTOM_MODELS, _customPresets);
+            renderSavedCustomList();
+            renderModelListOnly();
+        });
+        el.addEventListener('click', () => {
+            _selectedPresetId = preset.id;
+            closeModelPanel();
+            if (_onApplyModel) _onApplyModel(preset.id, preset);
+        });
+        container.appendChild(el);
+    }
 }
 
 export function renderModelPanel() {
@@ -100,19 +356,34 @@ export function renderModelPanel() {
     }
 
     renderHardwareDetails();
+    renderModelListOnly();
+    refreshCacheStatus();
+}
 
+function renderModelListOnly() {
     const list = document.getElementById('modelPresetList');
-    if (!list || !_presets.length) return;
+    const allPresets = getAllPresets();
+    if (!list || !allPresets.length) return;
     list.innerHTML = '';
 
     const GROUPS = [
-        { key: 'gpu', title: '⚡ GPU · WebGPU', filter: p => p.requires === 'gpu' },
-        { key: 'cpu', title: '🧠 CPU · WASM', filter: p => p.requires === 'cpu' && !p.id.startsWith('lite-') },
-        { key: 'lite', title: '🪶 Lite · Constrained', filter: p => p.id.startsWith('lite-') },
+        { key: 'custom', title: '🔗 Custom Models', filter: p => !!p.isCustom },
+        { key: 'gpu', title: '⚡ GPU · WebGPU', filter: p => !p.isCustom && p.requires === 'gpu' },
+        { key: 'cpu', title: '🧠 CPU · WASM', filter: p => !p.isCustom && p.requires === 'cpu' && !p.id.startsWith('lite-') },
+        { key: 'lite', title: '🪶 Lite · Constrained', filter: p => !p.isCustom && p.id.startsWith('lite-') },
     ];
 
+    let totalRendered = 0;
+
     GROUPS.forEach(group => {
-        const presets = _presets.filter(group.filter);
+        const presets = allPresets.filter(p => {
+            if (!group.filter(p)) return false;
+            const isCached = _cachedPresetIds.has(p.id) || _cachedRepoIds.has(p.model);
+            if (_activeFilter === 'cached') return isCached;
+            if (_activeFilter === 'gpu') return p.requires === 'gpu';
+            if (_activeFilter === 'cpu') return p.requires === 'cpu';
+            return true;
+        });
         if (!presets.length) return;
 
         const divider = document.createElement('div');
@@ -121,8 +392,10 @@ export function renderModelPanel() {
         list.appendChild(divider);
 
         presets.forEach(preset => {
+            totalRendered++;
             const isRunning = preset.id === _activePresetId;
             const isSelected = preset.id === _selectedPresetId;
+            const isCached = _cachedPresetIds.has(preset.id) || _cachedRepoIds.has(preset.model);
 
             let pillClass = 'pill-cpu';
             let pillText = 'CPU';
@@ -134,10 +407,12 @@ export function renderModelPanel() {
                 ? preset.sizeMB >= 1000
                     ? `${(preset.sizeMB / 1024).toFixed(1)} GB`
                     : `${preset.sizeMB} MB`
-                : '';
+                : 'Custom';
             const ramStr = preset.ram ? `${preset.ram} RAM` : '';
-            const metaStr = [preset.dtype.toUpperCase(), sizeStr, ramStr].filter(Boolean).join(' · ');
-            const autoTag = preset.autoSelect !== false ? ' <span class="preset-auto-tag">AUTO</span>' : '';
+            const metaStr = [(preset.dtype || 'q4').toUpperCase(), sizeStr, ramStr].filter(Boolean).join(' · ');
+            const autoTag = preset.autoSelect !== false && !preset.isCustom ? ' <span class="preset-auto-tag">AUTO</span>' : '';
+            const cacheBadge = isCached ? ' <span class="preset-cached-badge">⚡ Cached</span>' : '';
+            const customBadge = preset.isCustom ? ' <span class="preset-custom-badge">HF</span>' : '';
 
             const el = document.createElement('div');
             el.className = [
@@ -148,16 +423,22 @@ export function renderModelPanel() {
             el.dataset.presetId = preset.id;
             el.setAttribute('role', 'button');
             el.tabIndex = 0;
-            el.setAttribute('aria-label', `${preset.label}${isRunning ? ' (currently active)' : ''}`);
+            el.setAttribute('aria-label', `${preset.label}${isCached ? ' (cached)' : ''}${isRunning ? ' (currently active)' : ''}`);
             el.setAttribute('aria-pressed', isSelected || isRunning ? 'true' : 'false');
 
             el.innerHTML = `
             <div class="preset-info">
-                <div class="preset-label">${preset.label}${autoTag}</div>
+                <div class="preset-label">${preset.label}${autoTag}${customBadge}${cacheBadge}</div>
                 <div class="preset-tags">${metaStr}</div>
             </div>
+            ${isCached && !isRunning ? '<button type="button" class="preset-purge-btn" title="Delete cached weights">Clear</button>' : ''}
             <span class="preset-pill ${pillClass}">${pillText}</span>
             <div class="preset-check"></div>`;
+
+            el.querySelector('.preset-purge-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                purgeModelCache(preset.model);
+            });
 
             el.addEventListener('click', () => selectPreset(preset.id));
             el.addEventListener('keydown', (e) => {
@@ -169,6 +450,15 @@ export function renderModelPanel() {
             list.appendChild(el);
         });
     });
+
+    if (totalRendered === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'preset-placeholder';
+        empty.textContent = _activeFilter === 'cached'
+            ? 'No models cached in this browser yet. Load any model to cache it offline.'
+            : 'No models match the selected filter.';
+        list.appendChild(empty);
+    }
 }
 
 export function selectPreset(id) {
@@ -182,7 +472,7 @@ export function selectPreset(id) {
 }
 
 export function refreshPresetCards() {
-    if (document.getElementById('modelPresetList')?.children.length > 0) {
+    if (document.getElementById('modelPresetList')) {
         renderModelPanel();
     }
 }

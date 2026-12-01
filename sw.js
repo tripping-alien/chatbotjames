@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.22';
+const CACHE_NAME = 'JAMES-v5.23';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -8,6 +8,8 @@ const NETWORK_FIRST = [
     '/',
     '/assets/james-math.wasm',
     '/core/config.js',
+    '/core/model-config-utils.js',
+    '/core/cloud-client.js',
     '/core/chat-db.js',
     '/core/chat-manager.js',
     '/core/audio-wakelock.js',

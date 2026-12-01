@@ -18,6 +18,7 @@ class WorkerController {
         this._workerBusyTargetId = null; // targetId currently executing in worker.js
         this._queuedQuery = null; // queued query if user sends immediately after stopping during unwind
         this._pyodideState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+        this.cloudConfig = null; // { enabled, provider, baseUrl, model, apiKey }
 
         // Callbacks
         this.onWorkerStatus = null; // (status, statusText, e)
@@ -100,9 +101,25 @@ class WorkerController {
         return ctrl.signal;
     }
 
+    setCloudConfig(cloudConfig) {
+        this.cloudConfig = (cloudConfig && cloudConfig.enabled && cloudConfig.apiKey && cloudConfig.model)
+            ? { ...cloudConfig }
+            : null;
+    }
+
+    isCloudActive() {
+        return !!(this.cloudConfig && this.cloudConfig.enabled && this.cloudConfig.apiKey && this.cloudConfig.model);
+    }
+
     postQuery(messages, targetId, chatId) {
         if (this.isTargetAborted(targetId)) return;
         this.activeGenerations.set(chatId, targetId);
+
+        if (this.isCloudActive()) {
+            this._runCloudQuery(messages, targetId, chatId);
+            return;
+        }
+
         // If worker inference from an aborted previous turn is still unwinding,
         // queue the latest prompt instead of failing with "busy".
         if (this._workerBusyTargetId != null && this._workerBusyTargetId !== targetId) {
@@ -117,6 +134,42 @@ class WorkerController {
             targetId: targetId,
             chatId: chatId
         });
+    }
+
+    async _runCloudQuery(messages, targetId, chatId) {
+        const signal = this.getAbortSignal(targetId);
+        let accumulated = '';
+        try {
+            if (this.onThinking) this.onThinking(chatId, targetId);
+            const { streamCloudChat } = await import('./cloud-client.js');
+            const finalResponse = await streamCloudChat({
+                cloudConfig: this.cloudConfig,
+                messages,
+                signal,
+                onChunk: (partial) => {
+                    if (this.isTargetAborted(targetId)) return;
+                    accumulated = partial;
+                    if (this.onStreaming) this.onStreaming(chatId, targetId, accumulated);
+                }
+            });
+            const trimmed = (finalResponse || accumulated || '').trim();
+            if (this.isTargetAborted(targetId)) {
+                if (this.onAborted) this.onAborted(chatId, targetId, trimmed);
+            } else if (hasToolCalls(trimmed)) {
+                if (this.onToolCalls) this.onToolCalls(trimmed, targetId, chatId);
+            } else {
+                if (this.onComplete) this.onComplete(chatId, targetId, trimmed);
+            }
+        } catch (err) {
+            if (err?.name === 'AbortError' || this.isTargetAborted(targetId)) {
+                if (this.onAborted) this.onAborted(chatId, targetId, accumulated.trim());
+            } else {
+                const msg = err?.message || String(err);
+                if (this.onWorkerStatus) this.onWorkerStatus('error', msg, { data: { status: 'error', message: msg, targetId, chatId } });
+            }
+        } finally {
+            if (targetId != null) this.abortControllers.delete(targetId);
+        }
     }
 
     abortGeneration(targetId = null, chatId = null) {
