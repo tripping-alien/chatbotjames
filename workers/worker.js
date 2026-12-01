@@ -368,6 +368,7 @@ self.onmessage = async (e) => {
             const _tierCfg  = CONFIG.tiers[_tierKey] || CONFIG.tiers['compact'];
             let maxTokens   = _tierCfg.genTokens;
             let temp        = _tierCfg.temperature;
+            let repPenalty  = _tierCfg.repetitionPenalty ?? CONFIG.worker.repetitionPenalty ?? 1.15;
             const CONTEXT_LIMIT = _tierCfg.contextLimit;
 
             // If an active game turn is detected, enforce focused, low-entropy decoding.
@@ -375,6 +376,7 @@ self.onmessage = async (e) => {
             if (isGame && CONFIG.games) {
                 if (typeof CONFIG.games.temperature === 'number') temp = CONFIG.games.temperature;
                 if (typeof CONFIG.games.maxTokens === 'number') maxTokens = Math.min(maxTokens, CONFIG.games.maxTokens);
+                if (typeof CONFIG.games.repetitionPenalty === 'number') repPenalty = CONFIG.games.repetitionPenalty;
             }
 
             // Safety guard: if the prompt alone nearly fills the context, shrink
@@ -399,6 +401,7 @@ self.onmessage = async (e) => {
                 temperature: temp,
                 top_k: CONFIG.worker.topK,
                 top_p: CONFIG.worker.topP,
+                repetition_penalty: repPenalty,
                 return_full_text: false,
                 callback_function: (beams) => {
                     if (isAborted) throw new Error('AbortGeneration');

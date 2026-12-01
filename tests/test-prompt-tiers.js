@@ -146,5 +146,14 @@ check('compact prompt keeps the tool:run fence format', wp.includes('```tool:run
 check('compact prompt lists weather()', wp.includes('weather(location)'));
 check('full tier returns the original prompt untouched', buildSystemPrompt('full', user('x')) === FULL);
 
+// --- repetition penalty for small models ------------------------------------
+import fs from 'node:fs';
+import { CONFIG } from '../core/config.js';
+const workerSrc = fs.readFileSync(new URL('../workers/worker.js', import.meta.url), 'utf8');
+check('CONFIG.tiers.lite.repetitionPenalty >= 1.15', CONFIG.tiers.lite.repetitionPenalty >= 1.15, String(CONFIG.tiers.lite.repetitionPenalty));
+check('CONFIG.tiers.compact.repetitionPenalty >= 1.12', CONFIG.tiers.compact.repetitionPenalty >= 1.12, String(CONFIG.tiers.compact.repetitionPenalty));
+check('CONFIG.worker.repetitionPenalty >= 1.12', CONFIG.worker.repetitionPenalty >= 1.12, String(CONFIG.worker.repetitionPenalty));
+check('worker passes repetition_penalty to chatbot()', /chatbot\s*\(\s*prompt\s*,\s*\{[^}]*repetition_penalty\s*:\s*repPenalty/s.test(workerSrc));
+
 console.log(failed === 0 ? '\nALL PASSED' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);
