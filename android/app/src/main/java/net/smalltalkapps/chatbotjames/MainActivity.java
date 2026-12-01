@@ -230,12 +230,9 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Load initial page (supporting deep links safely within HOST_DOMAIN)
-        if (isNetworkAvailable()) {
-            mWebView.loadUrl(resolveDeepLinkUrl(getIntent()));
-        } else {
-            showOfflineScreen();
-        }
+        // Always load TARGET_URL so the PWA Service Worker can serve cached offline assets.
+        // onReceivedError handles falling back to showOfflineScreen() if neither network nor SW cache has it.
+        mWebView.loadUrl(resolveDeepLinkUrl(getIntent()));
     }
 
     @Override

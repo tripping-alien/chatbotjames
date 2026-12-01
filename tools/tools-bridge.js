@@ -32,58 +32,9 @@ export async function handleToolCall(toolName, args) {
 }
 
 export function setupToolsBridge(neuralLink) {
-
-    // ── File drop / upload handler ─────────────────────────────────────────
-    const log = neuralLink.DOM.log;
-
-    log.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        log.style.outline = '2px dashed #00ff41';
-    });
-
-    log.addEventListener('dragleave', () => {
-        log.style.outline = '';
-    });
-
-    log.addEventListener('drop', async (e) => {
-        e.preventDefault();
-        log.style.outline = '';
-        const files = Array.from(e.dataTransfer.files);
-        if (!files.length) return;
-        
-        let combinedPrompt = "";
-        for (const file of files) {
-            const prompt = await handleFileUpload(file, neuralLink);
-            if (prompt) combinedPrompt += prompt + "\n\n";
-        }
-        
-        if (combinedPrompt) {
-            neuralLink.DOM.cmd.value = combinedPrompt.trim();
-            neuralLink.submit();
-        }
-    });
-
-    const fileInput = document.getElementById('fileInput') || document.getElementById('file-input');
-    if (fileInput) {
-        fileInput.addEventListener('change', async () => {
-            const files = Array.from(fileInput.files);
-            if (!files.length) return;
-            
-            let combinedPrompt = "";
-            for (const file of files) {
-                const prompt = await handleFileUpload(file, neuralLink);
-                if (prompt) combinedPrompt += prompt + "\n\n";
-            }
-            
-            if (combinedPrompt) {
-                neuralLink.DOM.cmd.value = combinedPrompt.trim();
-                neuralLink.submit();
-            }
-            fileInput.value = '';
-        });
-    }
-
-    // Timer display logic moved to direct call via showTimer() export
+    // File drop & #fileInput change are owned exclusively by core/attachment-manager.js
+    // to prevent duplicate attachment queuing and premature auto-submit.
+    // Timer display logic is invoked directly via showTimer().
 }
 
 // ── File upload ────────────────────────────────────────────────────────────

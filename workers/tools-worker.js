@@ -181,20 +181,24 @@ async function getCurrency(params) {
 
 // ── World time (Native Intl.DateTimeFormat — zero external dependency) ───────────
 function getTime(params) {
-    const { timezone } = params;
+    const rawTz = params?.timezone;
+    const isLocal = !rawTz || String(rawTz).trim() === '' || String(rawTz).trim().toLowerCase() === 'local';
+    const resolvedTz = isLocal
+        ? (Intl.DateTimeFormat().resolvedOptions().timeZone || undefined)
+        : String(rawTz).trim();
     try {
         const now = new Date();
-        const timeFmt = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone,
-            hour: '2-digit', minute: '2-digit', hour12: true
-        });
-        const dateFmt = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone,
-            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-        });
-        return { timezone, time: timeFmt.format(now), date: dateFmt.format(now) };
+        const timeOpts = { hour: '2-digit', minute: '2-digit', hour12: true };
+        const dateOpts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        if (resolvedTz) {
+            timeOpts.timeZone = resolvedTz;
+            dateOpts.timeZone = resolvedTz;
+        }
+        const timeFmt = new Intl.DateTimeFormat('en-US', timeOpts);
+        const dateFmt = new Intl.DateTimeFormat('en-US', dateOpts);
+        return { timezone: resolvedTz || 'local', time: timeFmt.format(now), date: dateFmt.format(now) };
     } catch {
-        throw new Error(`Unknown timezone: ${timezone}`);
+        throw new Error(`Unknown timezone: ${rawTz}`);
     }
 }
 

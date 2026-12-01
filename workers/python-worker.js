@@ -245,58 +245,69 @@ _reset_streams()
             console.warn('[pyodide worker] loadPackagesFromImports:', pkgErr.message);
         }
 
-        // 2. Clear I/O buffers from any previous run.
-        await pyodide.runPythonAsync('_reset_streams()');
-
-        // 3. Execute user code.
-        let resultProxy;
         try {
-            resultProxy = await pyodide.runPythonAsync(code);
-        } catch (pyErr) {
-            // Prefer stderr (contains the Python traceback) over the JS error,
-            // while preserving any stdout produced before the exception occurred.
-            let stderr = '';
+            // 2. Clear I/O buffers from any previous run.
+            await pyodide.runPythonAsync('_reset_streams()');
+
+            // 3. Execute user code.
+            let resultProxy;
+            try {
+                resultProxy = await pyodide.runPythonAsync(code);
+            } catch (pyErr) {
+                // Prefer stderr (contains the Python traceback) over the JS error,
+                // while preserving any stdout produced before the exception occurred.
+                let stderr = '';
+                let stdout = '';
+                try {
+                    stderr = await pyodide.runPythonAsync('sys.stderr.getvalue()');
+                } catch (_) { /* ignore */ }
+                try {
+                    stdout = await pyodide.runPythonAsync('sys.stdout.getvalue()');
+                } catch (_) { /* ignore */ }
+                const errorDetails = [stdout.trim(), (stderr || pyErr.message).trim()].filter(Boolean).join('\n');
+                self.postMessage({
+                    status: 'error',
+                    execId,
+                    error: errorDetails || 'Python execution failed.',
+                    stdout: stdout.trim()
+                });
+                return;
+            }
+
+            // 4. Collect outputs.
             let stdout = '';
             try {
-                stderr = await pyodide.runPythonAsync('sys.stderr.getvalue()');
-            } catch (_) { /* ignore */ }
-            try {
                 stdout = await pyodide.runPythonAsync('sys.stdout.getvalue()');
-            } catch (_) { /* ignore */ }
-            const errorDetails = [stdout.trim(), (stderr || pyErr.message).trim()].filter(Boolean).join('\n');
+            } catch (_) { /* e.g. user reassigned sys.stdout */ }
+
+            const resultString = pyResultToString(resultProxy);
+            safeDestroy(resultProxy);
+
+            // 5. Capture any Matplotlib figures.
+            let figures = [];
+            try {
+                const figsJsonProxy = await pyodide.runPythonAsync('_capture_figures()');
+                const figsJson = typeof figsJsonProxy === 'string'
+                    ? figsJsonProxy
+                    : figsJsonProxy?.toString?.() ?? '[]';
+                safeDestroy(figsJsonProxy);
+                figures = JSON.parse(figsJson); // string[] of base64 PNGs
+            } catch (_) { /* matplotlib not available or no figures */ }
+
+            self.postMessage({
+                status: 'done',
+                execId,
+                stdout: String(stdout || '').trim(),
+                result: resultString,
+                figures,              // base64 PNG strings; render with <img src="data:image/png;base64,…">
+            });
+        } catch (fatalErr) {
             self.postMessage({
                 status: 'error',
                 execId,
-                error: errorDetails || 'Python execution failed.',
-                stdout: stdout.trim()
+                error: fatalErr?.message || 'Python worker internal error.'
             });
-            return;
         }
-
-        // 4. Collect outputs.
-        const stdout = await pyodide.runPythonAsync('sys.stdout.getvalue()');
-
-        const resultString = pyResultToString(resultProxy);
-        safeDestroy(resultProxy);
-
-        // 5. Capture any Matplotlib figures.
-        let figures = [];
-        try {
-            const figsJsonProxy = await pyodide.runPythonAsync('_capture_figures()');
-            const figsJson = typeof figsJsonProxy === 'string'
-                ? figsJsonProxy
-                : figsJsonProxy?.toString?.() ?? '[]';
-            safeDestroy(figsJsonProxy);
-            figures = JSON.parse(figsJson); // string[] of base64 PNGs
-        } catch (_) { /* matplotlib not available or no figures */ }
-
-        self.postMessage({
-            status: 'done',
-            execId,
-            stdout: stdout.trim(),
-            result: resultString,
-            figures,              // base64 PNG strings; render with <img src="data:image/png;base64,…">
-        });
         return;
     }
 

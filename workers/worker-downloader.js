@@ -200,6 +200,7 @@ export function setupDownloadManager(env, selfRef) {
                 if (err) reject(err);
                 else {
                     const blob = new Blob(results, { type: contentType });
+                    results.fill(null);
                     const finalResponse = new Response(blob, {
                         headers: { 'Content-Type': contentType, 'Content-Length': String(blob.size) },
                     });

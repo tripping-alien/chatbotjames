@@ -544,6 +544,7 @@ workerController.onComplete = (chatId, targetId, message) => {
                     if (aiMove) {
                         const moveInfo = tempGame.move(aiMove);
                         if (moveInfo) {
+                            _bgChatMoveRetries.delete(chatId);
                             let notation = moveInfo.notation || moveInfo.san;
                             if (bgChat.gameState.history && tempGame.setHistory) tempGame.setHistory(bgChat.gameState.history);
                             if (!tempGame.moveHistory) tempGame.moveHistory = [];
@@ -555,10 +556,17 @@ workerController.onComplete = (chatId, targetId, message) => {
                                 aiColor: tempGame.aiColor
                             };
                         } else {
-                            bgChat.messages.push({ role: 'system', content: `[System]: Failed to make move ${aiMove}. Invalid move.` });
-                            const nextTargetId = Date.now().toString(36);
-                            _chatToolDepths.set(chatId, 0);
-                            workerController.postQuery(getMessagesWindow(bgChat.messages), nextTargetId, chatId);
+                            const _retries = (_bgChatMoveRetries.get(chatId) || 0) + 1;
+                            if (_retries > 3) {
+                                _bgChatMoveRetries.delete(chatId);
+                                bgChat.messages.push({ role: 'system', content: '[System]: AI could not produce a valid move after several attempts. Please resume the game manually.' });
+                            } else {
+                                _bgChatMoveRetries.set(chatId, _retries);
+                                bgChat.messages.push({ role: 'system', content: `[System]: Failed to make move ${aiMove}. Invalid move. Try again.` });
+                                const nextTargetId = Date.now().toString(36);
+                                _chatToolDepths.set(chatId, 0);
+                                workerController.postQuery(getMessagesWindow(bgChat.messages), nextTargetId, chatId);
+                            }
                         }
                     }
                     import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
@@ -746,7 +754,12 @@ function getMessagesWindow(messages) {
     // During chess or other active games, switch to the mobile/compact tier to conserve context.
     const _activePreset = globalState.presets?.find(p => p.id === globalState.activePresetId);
     const _isGame       = _isGameActive(messages);
-    const _tierKey      = _isGame ? 'compact' : _presetTierKey(_activePreset?.params);
+    const _params       = typeof _activePreset?.params === 'number' ? _activePreset.params : 1;
+    const _isLite       = String(_activePreset?.id || '').startsWith('lite-') || _params < 0.5;
+    const _isConstrained = isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated;
+    const _tierKey      = _isLite
+        ? 'lite'
+        : ((_isGame || _isConstrained || _params < 3.0) ? 'compact' : _presetTierKey(_params));
     const _tierCfg      = CONFIG.tiers[_tierKey] || CONFIG.tiers['compact'];
     const _maxHistory   = _tierCfg.maxHistory;
 
@@ -857,18 +870,22 @@ function getMessagesWindow(messages) {
                          - _prefixTokens
                          - 128; // template overhead
 
-    if (_historyBudget > 0 && sanitized.length > 0) {
-        // Walk newest → oldest, keeping messages that fit within the budget.
-        // Always keep at least the last user message so the model has a prompt.
-        let _used = 0;
-        const _kept = [];
-        for (let i = sanitized.length - 1; i >= 0; i--) {
-            const _t = _estTokens(sanitized[i].content);
-            if (_used + _t > _historyBudget && _kept.length > 0) break;
-            _kept.unshift(sanitized[i]);
-            _used += _t;
+    if (sanitized.length > 0) {
+        if (_historyBudget > 0) {
+            // Walk newest → oldest, keeping messages that fit within the budget.
+            // Always keep at least the last user message so the model has a prompt.
+            let _used = 0;
+            const _kept = [];
+            for (let i = sanitized.length - 1; i >= 0; i--) {
+                const _t = _estTokens(sanitized[i].content);
+                if (_used + _t > _historyBudget && _kept.length > 0) break;
+                _kept.unshift(sanitized[i]);
+                _used += _t;
+            }
+            sanitized = _kept;
+        } else {
+            sanitized = sanitized.slice(-1);
         }
-        sanitized = _kept;
     }
 
     // Combine all prefix context (notes + datetime) into ONE system block
@@ -1022,9 +1039,13 @@ async function handleToolCalls(message, targetId, originChatId) {
         }
 
         if (_depth > CONFIG.ui.maxToolDepth) {
+            workerController.activeGenerations.delete(originChatId);
             if (isActiveChat) {
+                removeThinkingBubble(targetId);
                 appendErrorToChat("Maximum tool depth exceeded.");
                 uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
+                updateStatusLight('idle');
+                uiManager.updateStatusText('READY');
             } else {
                 targetHistory.push({ role: 'system', content: '[Error: Maximum tool depth exceeded]' });
                 import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
@@ -1295,7 +1316,20 @@ async function handleToolCalls(message, targetId, originChatId) {
                     if (!pyCode.trim()) {
                         throw new Error('No Python code provided to execute.');
                     }
-                    const pyResp = await workerController.callWorkerRPC(workerController.pythonWorker, { type: 'run', code: pyCode }, 60000, abortSignal);
+                    let interruptBuffer = null;
+                    if (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated) {
+                        interruptBuffer = new SharedArrayBuffer(4);
+                        const interruptView = new Int32Array(interruptBuffer);
+                        abortSignal?.addEventListener('abort', () => {
+                            Atomics.store(interruptView, 0, 2);
+                        }, { once: true });
+                    }
+                    const pyResp = await workerController.callWorkerRPC(
+                        workerController.pythonWorker,
+                        { type: 'run', code: pyCode, interruptBuffer },
+                        60000,
+                        abortSignal
+                    );
                     // Combine stdout + expression result so the AI sees everything
                     const parts = [];
                     if (pyResp.stdout && pyResp.stdout.trim()) parts.push(pyResp.stdout.trim());
@@ -1594,6 +1628,18 @@ if (document.readyState === 'loading') {
 (async () => {
     try {
         await initConfigCache();
+        uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
+        const _savedLastPresetId = safeLocalStorage.getItem('james-last-preset-id');
+        if (_savedLastPresetId) {
+            globalState.selectedPresetId = _savedLastPresetId;
+            globalState.activePresetId = _savedLastPresetId;
+        } else {
+            globalState.selectedPresetId = 'lite-smollm-135m-q4';
+            globalState.activePresetId = 'lite-smollm-135m-q4';
+        }
+        workerController.initWorkers(safeLocalStorage);
+        uiManager.updateStatusText(_savedLastPresetId ? 'RESUMING LAST MODEL…' : 'INITIALIZING...');
+
         await chatManager.loadSavedChats(
             (await import('./chat-db.js')).migrateFromLocalStorage,
             (await import('./crypto-utils.js')).initEncryption
@@ -1644,21 +1690,11 @@ window.addEventListener('beforeunload', () => {
     chatManager.persistCurrentChat(() => gameController.getGameState());
 });
 
-uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
 if (isTVDevice()) uiManager.initTVMode();
 
 globalState.isModelLoading = true;
 uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
-const _savedLastPresetId = safeLocalStorage.getItem('james-last-preset-id');
-if (_savedLastPresetId) {
-    globalState.selectedPresetId = _savedLastPresetId;
-    globalState.activePresetId = _savedLastPresetId;
-} else {
-    globalState.selectedPresetId = 'lite-smollm-135m-q4';
-    globalState.activePresetId = 'lite-smollm-135m-q4';
-}
-workerController.initWorkers(safeLocalStorage);
-uiManager.updateStatusText(_savedLastPresetId ? 'RESUMING LAST MODEL…' : 'INITIALIZING...');
+uiManager.updateStatusText('INITIALIZING...');
 
 const newChatBtn = document.getElementById('newChatBtn');
 if (newChatBtn) {

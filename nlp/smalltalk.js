@@ -705,19 +705,6 @@ export class SmallTalkHandler {
                 ],
             },
 
-            // ── Time / Day ─────────────────────────────────────────────────────
-            {
-                triggers: [
-                    'what time is it', 'whats the time', "what's the time", 'current time',
-                    'what day is it', 'whats the date', "what's the date", 'todays date',
-                ],
-                responses: [
-                    "I can tell you the exact time and date — just ask or use the time tool!",
-                    "Time flies when you're chatting with an AI. Want the precise current time?",
-                    "I have a built-in clock. Tell me a timezone or just say 'time' and I'll fetch it.",
-                ],
-            },
-
             // ── Motivation / Encouragement ─────────────────────────────────────
             {
                 triggers: [
@@ -1986,8 +1973,9 @@ export class SmallTalkHandler {
             }
             if (bestIdx !== null) {
                 const tail = normalized.slice(bestLen).trim();
-                // Allow short trailing filler ("please", "ok?", "james", etc.)
-                if (tail.length <= 10) {
+                // Allow only genuine short conversational filler after a trigger ("please", "james", "ok", etc.),
+                // not real prompt tails like "name a color" or "test my code".
+                if (!tail || /^(?:please|pls|plz|james|bot|ai|bro|dude|man|mate|friend|thanks|thank you|thx|ok|okay|now)$/i.test(tail)) {
                     return this._pick(this._patterns[bestIdx]);
                 }
             }

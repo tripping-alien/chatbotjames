@@ -100,6 +100,9 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
             self.postMessage({ status: 'done', presetId: targetPreset.id, preset: targetPreset, backend: targetPreset.backend, dtype: targetPreset.dtype, model: targetPreset.model, isMobile, isTV });
             return;
         } catch (err) {
+            if (err?.name === 'AbortError' || /download aborted/i.test(err?.message || '')) {
+                throw err;
+            }
             console.warn(`[worker] Prioritized model ${forcePresetId} failed to load:`, err);
             clearModelFromCache(targetPreset.model);
             if (newChatbot) {
@@ -190,6 +193,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
                     lastError = smallestErr;
                 }
             }
+            throw lastError || err;
         }
     }
 
