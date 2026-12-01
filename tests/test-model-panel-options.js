@@ -53,5 +53,11 @@ check('index.html has Local, Custom HF, and Own API Key tabs',
 check('style.css prevents .hw-details flex shrinking', /\.hw-details\s*\{[^}]*flex-shrink:\s*0/s.test(css));
 check('style.css defines .preset-cached-badge', css.includes('.preset-cached-badge'));
 
+// Cloud API system prompt & completion lifecycle guards
+const wcSrc = fs.readFileSync(new URL('../core/worker-controller.js', import.meta.url), 'utf8');
+check('worker-controller loads full systemPrompt for cloud API models', wcSrc.includes('worker-system-prompt.js'));
+check('worker-controller emits onWorkerStatus complete/aborted after cloud generation',
+    wcSrc.includes("this.onWorkerStatus('complete'") && wcSrc.includes("this.onWorkerStatus('aborted'"));
+
 console.log(failed === 0 ? '\nALL PASSED' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

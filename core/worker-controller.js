@@ -141,10 +141,19 @@ class WorkerController {
         let accumulated = '';
         try {
             if (this.onThinking) this.onThinking(chatId, targetId);
-            const { streamCloudChat } = await import('./cloud-client.js');
+            const [{ streamCloudChat }, { systemPrompt }] = await Promise.all([
+                import('./cloud-client.js'),
+                import('../workers/worker-system-prompt.js')
+            ]);
+            const cleanMsgs = (messages || []).filter(m => !(m.content || '').includes('Tools available'));
+            const hasSystem = cleanMsgs.length > 0 && cleanMsgs[0].role === 'system';
+            const cloudMessages = hasSystem
+                ? [{ role: 'system', content: `${systemPrompt}\n\n${cleanMsgs[0].content}` }, ...cleanMsgs.slice(1)]
+                : [{ role: 'system', content: systemPrompt }, ...cleanMsgs];
+
             const finalResponse = await streamCloudChat({
                 cloudConfig: this.cloudConfig,
-                messages,
+                messages: cloudMessages,
                 signal,
                 onChunk: (partial) => {
                     if (this.isTargetAborted(targetId)) return;
@@ -153,16 +162,27 @@ class WorkerController {
                 }
             });
             const trimmed = (finalResponse || accumulated || '').trim();
+            if (this.activeGenerations.get(chatId) === targetId) {
+                this.activeGenerations.delete(chatId);
+            }
             if (this.isTargetAborted(targetId)) {
+                if (this.onWorkerStatus) this.onWorkerStatus('aborted', trimmed, { data: { status: 'aborted', message: trimmed, targetId, chatId } });
                 if (this.onAborted) this.onAborted(chatId, targetId, trimmed);
             } else if (hasToolCalls(trimmed)) {
+                if (this.onWorkerStatus) this.onWorkerStatus('complete', trimmed, { data: { status: 'complete', message: trimmed, targetId, chatId } });
                 if (this.onToolCalls) this.onToolCalls(trimmed, targetId, chatId);
             } else {
+                if (this.onWorkerStatus) this.onWorkerStatus('complete', trimmed, { data: { status: 'complete', message: trimmed, targetId, chatId } });
                 if (this.onComplete) this.onComplete(chatId, targetId, trimmed);
             }
         } catch (err) {
+            if (this.activeGenerations.get(chatId) === targetId) {
+                this.activeGenerations.delete(chatId);
+            }
             if (err?.name === 'AbortError' || this.isTargetAborted(targetId)) {
-                if (this.onAborted) this.onAborted(chatId, targetId, accumulated.trim());
+                const trimmed = accumulated.trim();
+                if (this.onWorkerStatus) this.onWorkerStatus('aborted', trimmed, { data: { status: 'aborted', message: trimmed, targetId, chatId } });
+                if (this.onAborted) this.onAborted(chatId, targetId, trimmed);
             } else {
                 const msg = err?.message || String(err);
                 if (this.onWorkerStatus) this.onWorkerStatus('error', msg, { data: { status: 'error', message: msg, targetId, chatId } });
