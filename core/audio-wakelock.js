@@ -35,7 +35,9 @@ let _audioCtx = null;
 
 function _getAudioCtx() {
     if (!_audioCtx) {
-        _audioCtx = new AudioContext();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        _audioCtx = new AC();
     }
     return _audioCtx;
 }
