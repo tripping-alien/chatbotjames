@@ -1,13 +1,54 @@
 // ─── Cloud API Client (Bring Your Own API Key) ───────────────────────────────
 import { getProviderTemplate } from './model-config-utils.js';
 
-function sanitizeMessages(messages) {
-    return (messages || [])
-        .filter(m => m && m.role && typeof m.content === 'string')
-        .map(m => ({
-            role: m.role === 'model' ? 'assistant' : m.role,
-            content: m.content
-        }));
+export function sanitizeMessages(messages) {
+    const systemParts = [];
+    const convo = [];
+
+    for (const raw of (messages || [])) {
+        if (!raw || !raw.role || typeof raw.content !== 'string') continue;
+        const text = raw.content.trim();
+        if (!text) continue;
+
+        const role = raw.role === 'model' ? 'assistant' : raw.role;
+        if (role === 'system') {
+            if (convo.length === 0) {
+                systemParts.push(text);
+            } else {
+                // Mid-conversation system notes (e.g. game state hints) become user context
+                // so Gemini/Claude never receive mid-history system roles.
+                const prev = convo[convo.length - 1];
+                if (prev && prev.role === 'user') {
+                    prev.content = `${prev.content}\n\n${text}`;
+                } else {
+                    convo.push({ role: 'user', content: text });
+                }
+            }
+            continue;
+        }
+
+        const normRole = role === 'assistant' ? 'assistant' : 'user';
+        // Avoid leading assistant turns before any user message
+        if (convo.length === 0 && normRole === 'assistant') continue;
+
+        const prev = convo[convo.length - 1];
+        if (prev && prev.role === normRole) {
+            prev.content = `${prev.content}\n\n${text}`;
+        } else {
+            convo.push({ role: normRole, content: text });
+        }
+    }
+
+    // Gemini / Claude reject payloads ending on an assistant/model turn
+    while (convo.length > 0 && convo[convo.length - 1].role === 'assistant') {
+        convo.pop();
+    }
+
+    const result = [];
+    if (systemParts.length > 0) {
+        result.push({ role: 'system', content: systemParts.join('\n\n') });
+    }
+    return result.concat(convo);
 }
 
 export async function streamCloudChat({

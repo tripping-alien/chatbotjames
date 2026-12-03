@@ -59,5 +59,19 @@ check('worker-controller loads full systemPrompt for cloud API models', wcSrc.in
 check('worker-controller emits onWorkerStatus complete/aborted after cloud generation',
     wcSrc.includes("this.onWorkerStatus('complete'") && wcSrc.includes("this.onWorkerStatus('aborted'"));
 
+// Cloud API turn normalization (Gemini/Claude multi-turn guards)
+const { sanitizeMessages } = await import('../core/cloud-client.js');
+const normalized = sanitizeMessages([
+    { role: 'system', content: 'Sys prompt' },
+    { role: 'model', content: 'stray leading model' },
+    { role: 'user', content: 'hi' },
+    { role: 'user', content: 'second user' },
+    { role: 'system', content: 'mid hint' },
+    { role: 'assistant', content: 'first reply' },
+    { role: 'model', content: 'trailing reply' }
+]);
+check('sanitizeMessages strips leading/trailing assistant turns and ends on user',
+    normalized.length === 2 && normalized[0].role === 'system' && normalized[1].role === 'user' && normalized[1].content.includes('mid hint'));
+
 console.log(failed === 0 ? '\nALL PASSED' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);
