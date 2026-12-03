@@ -1,4 +1,4 @@
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1';
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 import { CONFIG } from '../core/config.js';
 import { setupDownloadManager, clearModelFromCache } from './worker-downloader.js';
 import { getPromptTier, buildSystemPrompt, isGameActive } from './worker-prompt-tiers.js';
