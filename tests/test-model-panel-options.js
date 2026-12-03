@@ -67,11 +67,12 @@ const normalized = sanitizeMessages([
     { role: 'user', content: 'hi' },
     { role: 'user', content: 'second user' },
     { role: 'system', content: 'mid hint' },
+    { role: 'error', content: 'Cloud API error (503)' },
     { role: 'assistant', content: 'first reply' },
     { role: 'model', content: 'trailing reply' }
 ]);
-check('sanitizeMessages strips leading/trailing assistant turns and ends on user',
-    normalized.length === 2 && normalized[0].role === 'system' && normalized[1].role === 'user' && normalized[1].content.includes('mid hint'));
+check('sanitizeMessages strips error entries, leading/trailing assistant turns, and ends on user',
+    normalized.length === 2 && normalized[0].role === 'system' && normalized[1].role === 'user' && normalized[1].content.includes('mid hint') && !normalized[1].content.includes('503'));
 
 console.log(failed === 0 ? '\nALL PASSED' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

@@ -6,7 +6,7 @@ export function sanitizeMessages(messages) {
     const convo = [];
 
     for (const raw of (messages || [])) {
-        if (!raw || !raw.role || typeof raw.content !== 'string') continue;
+        if (!raw || !raw.role || raw.role === 'error' || typeof raw.content !== 'string') continue;
         const text = raw.content.trim();
         if (!text) continue;
 

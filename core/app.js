@@ -356,9 +356,15 @@ workerController.onWorkerStatus = (status, message, e) => {
             if (errChatId && errChatId !== chatManager.currentChatId) {
                 const bgChat = chatManager.chatMap.get(errChatId);
                 if (bgChat) {
+                    bgChat.messages.push({ role: 'error', content: errText });
                     import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
                 }
             } else if (errChatId) {
+                chatManager.chatHistory.push({ role: 'error', content: errText });
+                const activeChat = chatManager.chatMap.get(errChatId);
+                if (activeChat) {
+                    import('./chat-db.js').then(db => db.dbSaveChat(activeChat));
+                }
                 appendErrorToChat(errText);
             } else {
                 // Model initialization failure (no active chatId)

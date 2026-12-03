@@ -427,6 +427,16 @@ export function createMessageElement(msg, historyIdx = -1, isLastAssistant = fal
         }
         return messageWrap;
     }
+    if (msg.role === 'error') {
+        messageWrap.className = 'message-wrap assistant-msg error-msg';
+        const messageContent = document.createElement('div');
+        messageContent.className = 'message-content';
+        messageContent.style.color = '#dc2626';
+        const raw = String(msg.content ?? '');
+        messageContent.textContent = raw.startsWith('⚠️') ? raw : `⚠️ Error: ${raw}`;
+        messageWrap.appendChild(messageContent);
+        return messageWrap;
+    }
     messageWrap.className = `message-wrap ${msg.role === 'user' ? 'user-msg' : 'assistant-msg'}`;
     if (msg.type === 'game_board') {
         messageWrap.className = 'message-wrap assistant-msg game-board-wrap';
