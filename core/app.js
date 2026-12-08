@@ -1812,11 +1812,22 @@ setupModelPanel({
     onDisableCloud: () => {
         workerController.setCloudConfig(null);
         const fallbackId = globalState.activePresetId || 'lite-smollm-135m-q4';
-        uiManager.updateStatusMeta('Restoring on-device AI…');
-        uiManager.updateStatusText('READY');
-        updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         const match = globalState.presets.find(p => p.id === fallbackId);
+        uiManager.updateProgress(0);
+        uiManager.updateStatusMeta(`Loading ${match ? match.label : 'on-device AI'}…`);
+        globalState.isModelLoading = true;
+        uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
+        uiManager.updateStatusText('LOADING MODEL…');
+        updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         if (match) uiManager.updateActiveModelLabel(match.label);
+        if (workerController.worker) {
+            workerController.worker.postMessage({
+                type: 'init',
+                forcePresetId: fallbackId,
+                screenWidth: window.screen?.width,
+                maxTouchPoints: navigator.maxTouchPoints
+            });
+        }
     }
 });
 

@@ -245,9 +245,27 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
 }
 
 let activeTargetId = null;
+let _unloadRequested = false;
 
 self.onmessage = async (e) => {
     const { type, messages, targetId, chatId } = e.data;
+
+    if (type === 'unload') {
+        _unloadRequested = true;
+        _pendingInitPreset = null;
+        isAborted = true;
+        isGenerating = false;
+        if (typeof self.abortDownloads === 'function') {
+            self.abortDownloads();
+        }
+        if (chatbot) {
+            try { await chatbot.dispose(); } catch (_) {}
+            chatbot = null;
+        }
+        activePreset = null;
+        self.postMessage({ status: 'unloaded' });
+        return;
+    }
 
     if (type === 'abort') {
         if (e.data.targetId == null || e.data.targetId === activeTargetId) {
@@ -260,6 +278,7 @@ self.onmessage = async (e) => {
     }
 
     if (type === 'init') {
+        _unloadRequested = false;
         const requestedPresetId = e.data.forcePresetId || null;
         const requestedPresetObj = e.data.forcePresetObj || null;
         // If an init is already in-flight, abort its downloads immediately and
@@ -298,6 +317,13 @@ self.onmessage = async (e) => {
                     wasmCaps,
                     presetObj
                 );
+                if (_unloadRequested) {
+                    if (chatbot) {
+                        try { await chatbot.dispose(); } catch (_) {}
+                        chatbot = null;
+                    }
+                    activePreset = null;
+                }
             } catch (err) {
                 // Ignore AbortErrors — they mean the user switched models mid-download
                 if (err?.name !== 'AbortError') {

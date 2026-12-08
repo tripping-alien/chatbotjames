@@ -47,7 +47,7 @@
       "author": { "@type": "Organization", "name": "SmallTalk Apps", "url": "https://github.com/tripping-alien" },
       "publisher": { "@type": "Organization", "name": "SmallTalk Apps" },
       "datePublished": "2026-01-01",
-      "dateModified": "2026-08-28",
+      "dateModified": "2026-12-08",
       "inLanguage": "en",
       "isAccessibleForFree": true,
       "about": [
@@ -707,7 +707,7 @@
                 <p>JAMES can execute Python code in-browser via Pyodide. Ask JAMES to run a Python calculation and it
                     will use the <code>python</code> tool automatically:</p>
                 <pre>```tool:run
-{"tool": "eval_python", "params": {"code": "import math; print(math.factorial(20))"}}
+{"tool": "python", "params": {"code": "import math; print(math.factorial(20))"}}
 ```</pre>
                 <p>Execution results are returned into the conversation and used to answer your query. Pyodide loads on
                     first use; subsequent calls are instant.</p>
@@ -988,8 +988,8 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
                     <br>&rarr; Transformers.js (WebGPU / WASM)
                     <br>&rarr; dayjs (Timezone &amp; Date Logic)
                     <br><br><strong>Storage &amp; Rendering</strong>
-                    <br>&rarr; chat-db.js (IndexedDB via `idb`)
-                    <br>&rarr; message-renderer.js (Markdown via `marked` &amp; `highlight.js`)
+                    <br>&rarr; chat-db.js (IndexedDB via <code>idb</code>)
+                    <br>&rarr; message-renderer.js (Markdown via <code>marked</code> &amp; <code>highlight.js</code>)
                 </div>
                 <p>The application is modularized for efficiency: the worker layer (split into multiple specialized <code>worker-*.js</code> modules) owns inference, fast heuristic handlers (like Smalltalk), date/time logic (via <code>dayjs</code>), and robust cross-platform hardware detection. The main thread owns the UI, the Web Audio API sound engine, the smart Desktop Notifications engine, the modular tool routing system, rendering (enhanced by <code>highlight.js</code>), and unified storage (powered by <code>idb</code>). All dependencies are imported directly in the browser via ESM CDNs, removing the need for a complex build step. The frontend architecture is 100% Vanilla JS, optimized for performance without framework overhead.
                 </p>
@@ -1045,7 +1045,7 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
             </section>
             <section class="doc-section" id="sw">
                 <h2>Service Worker</h2>
-                <p>The service worker caches static app assets as an enhancement. Model weights bypass the SW and use
+                <p>The service worker caches static app assets as an enhancement. Model weights bypass the Service Worker and use
                     the browser cache instead.</p>
                 <ul>
                     <li><strong>App logic:</strong> network-first.</li>
