@@ -23,7 +23,7 @@
  *   { status: 'stdout',   execId, text }       ← streamed during install
  */
 
-const PYODIDE_BASE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.8/full/';
+const PYODIDE_BASE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
 importScripts(PYODIDE_BASE_URL + 'pyodide.js');
 
 // ─── State ────────────────────────────────────────────────────────────────────
