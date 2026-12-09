@@ -76,6 +76,7 @@ If the user asks to play chess or checkers, you MUST call 'start_game' immediate
 
 PYTHON DEBUGGING RULES:
 The Python environment is a persistent Pyodide REPL — variables, functions, and imports survive across eval_python calls within the same conversation.
+0. Whenever the user asks to run, execute, test, compute, or plot something with Python, you MUST call eval_python inside a tool:run block (never just output a python code block without executing it, and never claim you cannot run Python). Escape newlines in the JSON code string as \\n.
 1. If code raises an ImportError/ModuleNotFoundError, call pip_install FIRST, then retry with eval_python. Never ask the user to install packages.
 2. If code fails with any other error, read the traceback, fix the code, and call eval_python again autonomously. Do NOT ask the user whether to retry.
 3. Keep iterating (up to 5 attempts) until the code runs successfully or you determine the problem cannot be fixed without more information from the user.

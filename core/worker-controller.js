@@ -38,7 +38,7 @@ class WorkerController {
     initWorkers(safeLocalStorage) {
         this.worker = new Worker('workers/worker.js?v=7', { type: 'module' });
         this.toolsWorker = new Worker('workers/tools-worker.js?v=6', { type: 'module' });
-        this.pythonWorker = new Worker('workers/python-worker.js?v=6');
+        this.pythonWorker = new Worker('workers/python-worker.js?v=7');
 
         this.worker.onmessage = this.workerMessageHandler.bind(this);
         this.worker.onerror = (e) => {
@@ -56,7 +56,10 @@ class WorkerController {
         });
 
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
-        if (!this.isCloudActive()) {
+
+        if (this.isCloudActive()) {
+            this.worker.postMessage({ type: 'detect-hardware', screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        } else {
             this.worker.postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });

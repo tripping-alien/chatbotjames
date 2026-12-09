@@ -250,6 +250,17 @@ let _unloadRequested = false;
 self.onmessage = async (e) => {
     const { type, messages, targetId, chatId } = e.data;
 
+    if (type === 'detect-hardware') {
+        try {
+            const [gpuInfo, wasmCaps] = await Promise.all([detectGpu(), detectWasmCapabilities()]);
+            const mobile = isMobileDevice({ screenWidth: e.data.screenWidth, maxTouchPoints: e.data.maxTouchPoints });
+            const tv = isTVDevice();
+            const ramGB = getDeviceRamGB();
+            self.postMessage({ status: 'model-info', presets: MODEL_PRESETS, gpuInfo, ramGB, isMobile: mobile, isTV: tv, wasmCaps });
+        } catch (_) {}
+        return;
+    }
+
     if (type === 'unload') {
         _unloadRequested = true;
         _pendingInitPreset = null;

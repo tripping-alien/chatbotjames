@@ -23,7 +23,7 @@
  *   { status: 'stdout',   execId, text }       ← streamed during install
  */
 
-const PYODIDE_BASE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.8/full/';
+const PYODIDE_BASE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
 importScripts(PYODIDE_BASE_URL + 'pyodide.js');
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -31,26 +31,30 @@ importScripts(PYODIDE_BASE_URL + 'pyodide.js');
 let pyodide = null;
 let micropip = null;
 let initState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+let initPromise = null;
 
 // ─── Bootstrap ────────────────────────────────────────────────────────────────
 
 async function initPyodide() {
-    if (initState === 'loading' || initState === 'ready') return;
+    if (initState === 'ready') return;
+    if (initPromise) return initPromise;
+
     initState = 'loading';
     self.postMessage({ status: 'loading' });
 
-    try {
-        pyodide = await loadPyodide({
-            indexURL: PYODIDE_BASE_URL
-        });
+    initPromise = (async () => {
+        try {
+            pyodide = await loadPyodide({
+                indexURL: PYODIDE_BASE_URL
+            });
 
-        // Install micropip so the worker can fetch arbitrary wheels.
-        await pyodide.loadPackage('micropip');
-        micropip = pyodide.pyimport('micropip');
+            // Install micropip so the worker can fetch arbitrary wheels.
+            await pyodide.loadPackage('micropip');
+            micropip = pyodide.pyimport('micropip');
 
-        // Redirect stdout / stderr; also install a Matplotlib backend that
-        // captures figures as base64 PNG instead of trying to open a window.
-        await pyodide.runPythonAsync(`
+            // Redirect stdout / stderr; also install a Matplotlib backend that
+            // captures figures as base64 PNG instead of trying to open a window.
+            await pyodide.runPythonAsync(`
 import sys, io, base64, json
 
 class _CaptureStream(io.StringIO):
@@ -92,24 +96,28 @@ def _reset_streams():
         sys.stderr.seek(0); sys.stderr.truncate(0)
 `);
 
-        // Tell Matplotlib to use the non-interactive Agg backend from the
-        // start so it never tries to spawn a GUI.
-        try {
-            await pyodide.loadPackage('matplotlib');
-            await pyodide.runPythonAsync(`
+            // Tell Matplotlib to use the non-interactive Agg backend from the
+            // start so it never tries to spawn a GUI.
+            try {
+                await pyodide.loadPackage('matplotlib');
+                await pyodide.runPythonAsync(`
 import matplotlib
 matplotlib.use('Agg')
 `);
-        } catch (_) {
-            // matplotlib not critical; skip silently
-        }
+            } catch (_) {
+                // matplotlib not critical; skip silently
+            }
 
-        initState = 'ready';
-        self.postMessage({ status: 'ready' });
-    } catch (err) {
-        initState = 'error';
-        self.postMessage({ status: 'error', error: `Pyodide failed to load: ${err.message}` });
-    }
+            initState = 'ready';
+            self.postMessage({ status: 'ready' });
+        } catch (err) {
+            initState = 'error';
+            initPromise = null;
+            self.postMessage({ status: 'error', error: `Pyodide failed to load: ${err.message}` });
+        }
+    })();
+
+    return initPromise;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -164,14 +172,17 @@ self.onmessage = async (e) => {
         return;
     }
 
+    // Wait for Pyodide initialization if it's still in progress (e.g. fast cloud model responses)
+    if (initState === 'idle' || initState === 'loading') {
+        await initPyodide();
+    }
+
     // All other types require Pyodide to be ready.
     if (initState !== 'ready') {
         self.postMessage({
             status: 'error',
             execId,
-            error: initState === 'loading'
-                ? 'Pyodide is still loading — please wait for the ready signal.'
-                : 'Pyodide failed to initialise. Reload the page to try again.',
+            error: 'Pyodide failed to initialise. Reload the page to try again.',
         });
         return;
     }

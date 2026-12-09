@@ -23,7 +23,7 @@ import { smallTalk } from '../nlp/smalltalk.js';
 
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
-import { playSendSound, playDoneSound, playReceiveSound } from './audio-wakelock.js';
+import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled } from './audio-wakelock.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
     setupMessageRenderer,
@@ -37,6 +37,7 @@ import {
     renderChatLog as coreRender
 } from './message-renderer.js';
 import { setupModelPanel, updateModelInfo, refreshPresetCards, getSavedCustomPresets, getSavedCloudConfig } from './model-panel.js';
+import { MODEL_PRESETS } from '../workers/worker-presets.js';
 import { UserInputProcessor } from './input-processor.js';
 import { systemDiagnostics } from './diagnostics.js';
 import { errorBoundary } from './error-boundary.js';
@@ -1186,24 +1187,59 @@ async function handleToolCalls(message, targetId, originChatId) {
 
             // ── JSON format: {"tool":"name","params":{...}} or {"name":"...","params":{...}} ──
             if (trimmed.startsWith('{')) {
+                const parseWithRepair = (raw) => {
+                    try {
+                        return JSON.parse(raw);
+                    } catch {
+                        // Escape raw control chars in strings & normalize single-quoted keys/values
+                        let out = '';
+                        let inDouble = false, inSingle = false, esc = false;
+                        for (let i = 0; i < raw.length; i++) {
+                            const c = raw[i];
+                            if (inDouble) {
+                                if (esc) { out += c; esc = false; }
+                                else if (c === '\\') { out += c; esc = true; }
+                                else if (c === '"') { out += c; inDouble = false; }
+                                else if (c === '\n') out += '\\n';
+                                else if (c === '\r') out += '\\r';
+                                else if (c === '\t') out += '\\t';
+                                else out += c;
+                            } else if (inSingle) {
+                                if (esc) { out += (c === "'") ? "'" : ('\\' + c); esc = false; }
+                                else if (c === '\\') { esc = true; }
+                                else if (c === "'") { out += '"'; inSingle = false; }
+                                else if (c === '"') { out += '\\"'; }
+                                else if (c === '\n') out += '\\n';
+                                else if (c === '\r') out += '\\r';
+                                else if (c === '\t') out += '\\t';
+                                else out += c;
+                            } else {
+                                if (c === '"') { out += '"'; inDouble = true; }
+                                else if (c === "'") { out += '"'; inSingle = true; }
+                                else out += c;
+                            }
+                        }
+                        try {
+                            return JSON.parse(out.replace(/,\s*([}\]])/g, '$1'));
+                        } catch {
+                            const withQuotedKeys = out
+                                .replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":')
+                                .replace(/,\s*([}\]])/g, '$1');
+                            return JSON.parse(withQuotedKeys);
+                        }
+                    }
+                };
                 try {
-                    const parsed = JSON.parse(trimmed);
+                    const parsed = parseWithRepair(trimmed);
                     toolName = parsed.tool ?? parsed.name ?? parsed.tool_name ?? '';
                     params = parsed.params ?? parsed.parameters ?? parsed.args ?? {};
                 } catch {
-                    // Lenient repair: quote unquoted keys (e.g. m:0.511), single quotes, trailing commas
-                    try {
-                        const repaired = trimmed
-                            .replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":')
-                            .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"')
-                            .replace(/,\s*([}\]])/g, '$1');
-                        const parsed = JSON.parse(repaired);
-                        toolName = parsed.tool ?? parsed.name ?? parsed.tool_name ?? '';
-                        params = parsed.params ?? parsed.parameters ?? parsed.args ?? {};
-                    } catch {
-                        const tm = trimmed.match(/["']?tool(?:_name)?["']?\s*:\s*["']([^"']+)["']/i);
-                        toolName = tm ? tm[1] : '';
-                        params = {};
+                    const tm = trimmed.match(/["']?tool(?:_name)?["']?\s*:\s*["']([^"']+)["']/i);
+                    toolName = tm ? tm[1] : '';
+                    params = {};
+                    if (toolName === 'eval_python' || toolName === 'python') {
+                        const cm = trimmed.match(/["']?(?:code|script|expression|python)["']?\s*:\s*"([\s\S]*)"\s*\}?\s*\}?\s*$/);
+                        if (cm) params = { code: cm[1].replace(/\\n/g, '\n').replace(/\\"/g, '"') };
                     }
                 }
             }
@@ -1336,10 +1372,14 @@ async function handleToolCalls(message, targetId, originChatId) {
                             Atomics.store(interruptView, 0, 2);
                         }, { once: true });
                     }
+                    if (workerController._pyodideState === 'error') {
+                        throw new Error('Python environment failed to initialize. Reload the page to retry.');
+                    }
+                    const pyTimeout = workerController._pyodideState === 'ready' ? 60000 : 120000;
                     const pyResp = await workerController.callWorkerRPC(
                         workerController.pythonWorker,
                         { type: 'run', code: pyCode, interruptBuffer },
-                        60000,
+                        pyTimeout,
                         abortSignal
                     );
                     // Combine stdout + expression result so the AI sees everything
@@ -1373,8 +1413,8 @@ async function handleToolCalls(message, targetId, originChatId) {
                     if (!workerController.pythonWorker) {
                         throw new Error('Python environment is not available on this platform.');
                     }
-                    if (workerController._pyodideState !== 'ready') {
-                        throw new Error('Python environment is still loading — please wait a moment and try again.');
+                    if (workerController._pyodideState === 'error') {
+                        throw new Error('Python environment failed to initialize. Reload the page to retry.');
                     }
                     let pkgs = [];
                     if (Array.isArray(params)) {
@@ -1396,8 +1436,8 @@ async function handleToolCalls(message, targetId, originChatId) {
                     if (!workerController.pythonWorker) {
                         throw new Error('Python environment is not available on this platform.');
                     }
-                    if (workerController._pyodideState !== 'ready') {
-                        throw new Error('Python environment is still loading — please wait a moment and try again.');
+                    if (workerController._pyodideState === 'error') {
+                        throw new Error('Python environment failed to initialize. Reload the page to retry.');
                     }
                     await workerController.callWorkerRPC(workerController.pythonWorker, { type: 'reset' }, 15000, abortSignal);
                     toolResult = 'Python environment reset. All variables and imports cleared.';
@@ -1640,6 +1680,43 @@ if (document.readyState === 'loading') {
 (async () => {
     try {
         await initConfigCache();
+        // Restore theme & sound preferences from persisted config
+        const savedTheme = safeLocalStorage.getItem('james-theme');
+        const activeTheme = (savedTheme === 'light' || savedTheme === 'dark')
+            ? savedTheme
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', activeTheme);
+        const themeBtn = document.getElementById('themeToggleBtn');
+        if (themeBtn) {
+            themeBtn.textContent = activeTheme === 'light' ? '🌙' : '☀️';
+            themeBtn.title = activeTheme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            themeBtn.addEventListener('click', () => {
+                const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-theme', next);
+                safeLocalStorage.setItem('james-theme', next);
+                themeBtn.textContent = next === 'light' ? '🌙' : '☀️';
+                themeBtn.title = next === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            });
+        }
+
+        const savedSound = safeLocalStorage.getItem('james-sound-enabled');
+        setSoundEnabled(savedSound !== 'false');
+        const soundBtn = document.getElementById('soundToggleBtn');
+        if (soundBtn) {
+            const syncSoundBtn = () => {
+                const on = isSoundEnabled();
+                soundBtn.textContent = on ? '🔊' : '🔇';
+                soundBtn.title = on ? 'Mute sound effects' : 'Enable sound effects';
+            };
+            syncSoundBtn();
+            soundBtn.addEventListener('click', () => {
+                const next = !isSoundEnabled();
+                setSoundEnabled(next);
+                safeLocalStorage.setItem('james-sound-enabled', String(next));
+                syncSoundBtn();
+            });
+        }
+
         uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
         const _savedCloud = getSavedCloudConfig();
         if (_savedCloud && _savedCloud.enabled && _savedCloud.apiKey && _savedCloud.model) {
@@ -1654,6 +1731,12 @@ if (document.readyState === 'loading') {
             globalState.activePresetId = 'lite-smollm-135m-q4';
         }
         workerController.initWorkers(safeLocalStorage);
+        globalState.presets = MODEL_PRESETS;
+        updateModelInfo({
+            presets: MODEL_PRESETS,
+            activePresetId: globalState.activePresetId,
+            selectedPresetId: globalState.selectedPresetId
+        });
         if (workerController.isCloudActive()) {
             const label = `☁️ Cloud: ${_savedCloud.model}`;
             uiManager.updateActiveModelLabel(label);
