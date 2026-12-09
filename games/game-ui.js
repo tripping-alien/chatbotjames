@@ -479,6 +479,22 @@ export function renderGameBoard(game, container, onMove) {
     // Mount to the provided container
     container.innerHTML = '';
     container.appendChild(wrapper);
+
+    // Responsive fit: the board is built at a fixed 472px; shrink it on small
+    // screens (phones) so the whole board is visible in portrait and landscape.
+    const fitBoard = () => {
+        if (!wrapper.isConnected) {
+            window.removeEventListener('resize', fitBoard);
+            return;
+        }
+        const availW = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth) - 56;
+        const availH = window.innerHeight - 70;
+        const scale = Math.max(0.4, Math.min(1, availW / 472, availH / 540));
+        wrapper.style.zoom = scale < 1 ? String(scale) : '';
+    };
+    fitBoard();
+    window.addEventListener('resize', fitBoard);
+    window.addEventListener('orientationchange', fitBoard);
     scrollChat();
 
     return {
