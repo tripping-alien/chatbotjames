@@ -37,6 +37,7 @@ import {
     renderChatLog as coreRender
 } from './message-renderer.js';
 import { setupModelPanel, updateModelInfo, refreshPresetCards, getSavedCustomPresets, getSavedCloudConfig } from './model-panel.js';
+import { MODEL_PRESETS } from '../workers/worker-presets.js';
 import { UserInputProcessor } from './input-processor.js';
 import { systemDiagnostics } from './diagnostics.js';
 import { errorBoundary } from './error-boundary.js';
@@ -1691,6 +1692,12 @@ if (document.readyState === 'loading') {
             globalState.activePresetId = 'lite-smollm-135m-q4';
         }
         workerController.initWorkers(safeLocalStorage);
+        globalState.presets = MODEL_PRESETS;
+        updateModelInfo({
+            presets: MODEL_PRESETS,
+            activePresetId: globalState.activePresetId,
+            selectedPresetId: globalState.selectedPresetId
+        });
         if (workerController.isCloudActive()) {
             const label = `☁️ Cloud: ${_savedCloud.model}`;
             uiManager.updateActiveModelLabel(label);
