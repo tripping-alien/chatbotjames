@@ -92,6 +92,14 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
         try {
             newChatbot = await initializeModel(targetPreset.backend, targetPreset.dtype, targetPreset.model);
 
+            if (_unloadRequested) {
+                if (newChatbot) { try { await newChatbot.dispose(); } catch (_) {} }
+                if (previousChatbot && previousChatbot !== newChatbot) { try { await previousChatbot.dispose(); } catch (_) {} }
+                chatbot = null;
+                activePreset = null;
+                return;
+            }
+
             // Successfully loaded (not merely downloaded)!
             if (previousChatbot && previousChatbot !== newChatbot) {
                 try { previousChatbot.dispose(); } catch (_) {}
@@ -102,6 +110,10 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
             self.postMessage({ status: 'done', presetId: targetPreset.id, preset: targetPreset, backend: targetPreset.backend, dtype: targetPreset.dtype, model: targetPreset.model, isMobile, isTV });
             return;
         } catch (err) {
+            if (_unloadRequested) {
+                if (newChatbot) { try { await newChatbot.dispose(); } catch (_) {} }
+                return;
+            }
             if (err?.name === 'AbortError' || /download aborted/i.test(err?.message || '')) {
                 throw err;
             }

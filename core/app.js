@@ -1734,7 +1734,7 @@ if (document.readyState === 'loading') {
         globalState.presets = MODEL_PRESETS;
         updateModelInfo({
             presets: MODEL_PRESETS,
-            activePresetId: globalState.activePresetId,
+            activePresetId: workerController.isCloudActive() ? null : globalState.activePresetId,
             selectedPresetId: globalState.selectedPresetId
         });
         if (workerController.isCloudActive()) {
@@ -1888,6 +1888,7 @@ setupModelPanel({
         globalState.isModelLoading = false;
         uiManager.setLoadingState(false, (v) => globalState.isGeneratingUI = v);
         uiManager.updateProgress(100);
+        updateModelInfo({ activePresetId: null });
         uiManager.updateActiveModelLabel(`☁️ Cloud: ${cloudConfig.model}`);
         uiManager.updateStatusMeta(`Cloud API Ready (${cloudConfig.provider} · ${cloudConfig.model})`);
         uiManager.updateStatusText('READY');
