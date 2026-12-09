@@ -2,9 +2,9 @@
 <html lang="en">
 
 <head>
-  <!-- Search Snippet Square Thumbnail (Google Search Rich Results) -->
-  <meta name="thumbnail" content="https://chatbotjames.onrender.com/assets/thumbnail.png">
-  <link rel="image_src" href="https://chatbotjames.onrender.com/assets/thumbnail.png">
+    <!-- Search Snippet Square Thumbnail (Google Search Rich Results) -->
+    <meta name="thumbnail" content="https://chatbotjames.onrender.com/assets/thumbnail.png">
+    <link rel="image_src" href="https://chatbotjames.onrender.com/assets/thumbnail.png">
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -86,7 +86,7 @@
         "Open source (MIT License)"
       ],
       "screenshot": "https://chatbotjames.onrender.com/assets/preview.png",
-      "softwareVersion": "Genesis",
+      "softwareVersion": "1.0.0",
       "softwareHelp": { "@type": "CreativeWork", "url": "https://chatbotjames.onrender.com/pages/docs.html" },
       "offers": {
         "@type": "Offer",
@@ -144,7 +144,8 @@
     <link rel="manifest" href="./manifest.json">
     <link rel="stylesheet" href="./style.css">
     <style>
-        html, body {
+        html,
+        body {
             max-width: 100vw;
             overflow-x: hidden;
             overflow-y: auto;
@@ -152,12 +153,14 @@
             -webkit-overflow-scrolling: touch;
         }
     </style>
-    
+
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    
+
     <!-- Code Syntax Highlighting Theme -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css" crossorigin="anonymous">
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css"
+        crossorigin="anonymous">
 
     <!-- Global Functions -->
     <script>
@@ -183,9 +186,11 @@
             });
         });
     </script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/cdn.min.js" integrity="sha384-FYLKjwG3aohNhNZoVG8sY/5ntunm+MqylL90Q+rT3OM7AwV9/BKFjk/RjoIpIgsI" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/cdn.min.js"
+        integrity="sha384-FYLKjwG3aohNhNZoVG8sY/5ntunm+MqylL90Q+rT3OM7AwV9/BKFjk/RjoIpIgsI"
+        crossorigin="anonymous"></script>
 
-  <script type="application/ld+json">
+    <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -200,20 +205,21 @@
     }
   }
   </script>
-  <script>
-    (function() {
-      try {
-        var saved = localStorage.getItem('james-theme');
-        var theme = (saved === 'light' || saved === 'dark')
-          ? saved
-          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-        document.documentElement.setAttribute('data-theme', theme);
-      } catch (e) {}
-    })();
-  </script>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('james-theme');
+                var theme = (saved === 'light' || saved === 'dark')
+                    ? saved
+                    : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { }
+        })();
+    </script>
 </head>
 
 <!-- We use vanilla JS to control panels for maximum compatibility with the legacy architecture -->
+
 <body>
     <!-- App Startup Splash Screen (Mobile & Desktop) -->
     <div id="appSplash" class="app-splash" aria-hidden="true">
@@ -231,19 +237,19 @@
         </div>
     </div>
     <script>
-        (function() {
+        (function () {
             function dismissSplash() {
                 var splash = document.getElementById('appSplash');
                 if (!splash || splash.classList.contains('splash-fade-out')) return;
                 splash.classList.add('splash-fade-out');
-                setTimeout(function() {
+                setTimeout(function () {
                     if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
                 }, 450);
             }
             if (document.readyState === 'complete') {
                 setTimeout(dismissSplash, 250);
             } else {
-                window.addEventListener('load', function() { setTimeout(dismissSplash, 250); });
+                window.addEventListener('load', function () { setTimeout(dismissSplash, 250); });
             }
             setTimeout(dismissSplash, 1600);
         })();
@@ -252,7 +258,9 @@
     <noscript>
         <div style="padding: 20px; background: #000; color: #0f0; font-family: monospace;">
             <p><strong>JAMES — Free Private Local AI Chatbot in Browser</strong></p>
-            <p>JAMES is a retro hacker terminal AI assistant that runs 100% locally in your web browser using WebGPU and WebAssembly. Your data never leaves your device. Features include Llama 3.2, Qwen2.5, DeepSeek R1, in-browser Python execution via Pyodide, offline PWA capabilities, and encrypted chat history.</p>
+            <p>JAMES is a retro hacker terminal AI assistant that runs 100% locally in your web browser using WebGPU and
+                WebAssembly. Your data never leaves your device. Features include Llama 3.2, Qwen2.5, DeepSeek R1,
+                in-browser Python execution via Pyodide, offline PWA capabilities, and encrypted chat history.</p>
             <p><strong>Please enable JavaScript to use the JAMES local AI terminal.</strong></p>
         </div>
     </noscript>
@@ -270,7 +278,9 @@
         <!-- Sidebar -->
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-brand" style="display: flex; align-items: center; padding: 20px 16px 4px;">
-                <h2 style="margin: 0; font-size: 1.25rem; color: var(--accent-color); font-weight: bold; letter-spacing: 0.1em; font-family: monospace; text-shadow: 0 0 10px rgba(0, 255, 170, 0.3);">JAMES</h2>
+                <h2
+                    style="margin: 0; font-size: 1.25rem; color: var(--accent-color); font-weight: bold; letter-spacing: 0.1em; font-family: monospace; text-shadow: 0 0 10px rgba(0, 255, 170, 0.3);">
+                    JAMES</h2>
             </div>
             <div class="sidebar-section-title"
                 style="font-size: 0.75rem; font-weight: bold; color: var(--text-muted); letter-spacing: 0.05em; margin: 16px 16px 8px;">
@@ -285,20 +295,27 @@
             </button>
             <div id="chatList" class="chat-list" x-data role="list" aria-label="Chat history">
                 <template x-for="chat in $store.james.chats" :key="chat.id">
-                    <div class="chat-item" :class="{ 'active': $store.james.currentChatId === chat.id }" :data-chat-id="chat.id" role="listitem">
-                        <div class="chat-item-main" role="button" tabindex="0" :aria-label="'Open chat: ' + chat.name" @click="$store.james.loadChat(chat.id)" @keydown.enter.prevent="$store.james.loadChat(chat.id)" @keydown.space.prevent="$store.james.loadChat(chat.id)">
+                    <div class="chat-item" :class="{ 'active': $store.james.currentChatId === chat.id }"
+                        :data-chat-id="chat.id" role="listitem">
+                        <div class="chat-item-main" role="button" tabindex="0" :aria-label="'Open chat: ' + chat.name"
+                            @click="$store.james.loadChat(chat.id)"
+                            @keydown.enter.prevent="$store.james.loadChat(chat.id)"
+                            @keydown.space.prevent="$store.james.loadChat(chat.id)">
                             <span style="pointer-events: none;" x-text="chat.name"></span>
                         </div>
-                        <button type="button" class="delete-chat-btn" :aria-label="'Delete chat: ' + chat.name" @click.stop="$store.james.deleteChat(chat.id)">x</button>
+                        <button type="button" class="delete-chat-btn" :aria-label="'Delete chat: ' + chat.name"
+                            @click.stop="$store.james.deleteChat(chat.id)">x</button>
                     </div>
                 </template>
             </div>
             <div class="sidebar-footer">
                 <div class="footer-links">
-                    <a href="./pages/about.html">About</a> · <a href="./pages/docs.html">Docs</a> · <a href="./pages/faq.html">FAQ</a> · <a href="#" id="shareBtn">Share</a>
+                    <a href="./pages/about.html">About</a> · <a href="./pages/docs.html">Docs</a> · <a
+                        href="./pages/faq.html">FAQ</a> · <a href="#" id="shareBtn">Share</a>
                 </div>
                 <div class="footer-credit">
-                    <span>By <a href="https://smalltalkapps.art/" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">SmallTalk Apps</a></span>
+                    <span>By <a href="https://smalltalkapps.art/" target="_blank" rel="noopener"
+                            style="color: inherit; text-decoration: underline;">SmallTalk Apps</a></span>
                     <a href="https://paypal.me/andreylop" target="_blank" rel="noopener noreferrer" class="donate-btn"
                         title="Support this project">
                         &#9829; Donate
@@ -326,7 +343,6 @@
                     </div>
                 </div>
                 <div class="header-right">
-                    <span class="version-tag">Genesis</span>
                     <button id="soundToggleBtn" class="icon-btn" title="Toggle sound effects"
                         aria-label="Toggle sound effects">
                         🔊
@@ -351,9 +367,8 @@
                 </div>
             </header>
 
-            <div id="progressContainer" class="progress-container"
-                 role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-                 aria-label="Model download progress" aria-hidden="true">
+            <div id="progressContainer" class="progress-container" role="progressbar" aria-valuemin="0"
+                aria-valuemax="100" aria-valuenow="0" aria-label="Model download progress" aria-hidden="true">
                 <div id="progFill" class="progress-fill"></div>
             </div>
 
@@ -376,7 +391,8 @@
                             aria-label="Type your message">
                         <button type="button" id="sendBtn" aria-label="Send message">➔</button>
                     </div>
-                    <div class="input-footer-text" aria-hidden="true">🔒 JAMES runs entirely client-side via WebGPU.</div>
+                    <div class="input-footer-text" aria-hidden="true">🔒 JAMES runs entirely client-side via WebGPU.
+                    </div>
                 </div>
             </div>
         </main>
@@ -397,7 +413,8 @@
                 <div class="gpu-status-icon" id="gpuStatusIcon">⏳</div>
                 <div class="gpu-status-body">
                     <div class="gpu-status-title" id="gpuStatusTitle">Detecting Hardware…</div>
-                    <div class="gpu-status-detail" id="gpuStatusDetail">Checking WebGPU and WebAssembly availability</div>
+                    <div class="gpu-status-detail" id="gpuStatusDetail">Checking WebGPU and WebAssembly availability
+                    </div>
                 </div>
                 <div class="gpu-status-badge" id="gpuStatusBadge">—</div>
             </div>
@@ -418,25 +435,35 @@
 
                     <div class="hw-section-title">GPU &amp; Adapter</div>
                     <div class="hw-kv-list" id="gpuDetailsList">
-                        <div class="hw-kv"><span class="hw-k">Vendor</span><span class="hw-v" id="hwGpuVendor">—</span></div>
-                        <div class="hw-kv"><span class="hw-k">Architecture</span><span class="hw-v" id="hwGpuArch">—</span></div>
-                        <div class="hw-kv"><span class="hw-k">Device</span><span class="hw-v" id="hwGpuDevice">—</span></div>
-                        <div class="hw-kv"><span class="hw-k">Max Buffer</span><span class="hw-v" id="hwGpuBuffer">—</span></div>
-                        <div class="hw-kv"><span class="hw-k">Max Storage</span><span class="hw-v" id="hwGpuStorage">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Vendor</span><span class="hw-v" id="hwGpuVendor">—</span>
+                        </div>
+                        <div class="hw-kv"><span class="hw-k">Architecture</span><span class="hw-v"
+                                id="hwGpuArch">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Device</span><span class="hw-v" id="hwGpuDevice">—</span>
+                        </div>
+                        <div class="hw-kv"><span class="hw-k">Max Buffer</span><span class="hw-v"
+                                id="hwGpuBuffer">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Max Storage</span><span class="hw-v"
+                                id="hwGpuStorage">—</span></div>
                     </div>
 
                     <div class="hw-section-title">Browser &amp; Engine</div>
                     <div class="hw-kv-list" id="browserDetailsList">
-                        <div class="hw-kv"><span class="hw-k">Browser</span><span class="hw-v" id="hwBrowser">—</span></div>
-                        <div class="hw-kv"><span class="hw-k">Engine</span><span class="hw-v" id="hwEngine">—</span></div>
+                        <div class="hw-kv"><span class="hw-k">Browser</span><span class="hw-v" id="hwBrowser">—</span>
+                        </div>
+                        <div class="hw-kv"><span class="hw-k">Engine</span><span class="hw-v" id="hwEngine">—</span>
+                        </div>
                     </div>
                 </div>
             </details>
 
             <div class="model-tabs" role="tablist" aria-label="Model Source">
-                <button type="button" class="model-tab active" data-tab="local" role="tab" aria-selected="true">🤖 Local Models</button>
-                <button type="button" class="model-tab" data-tab="custom" role="tab" aria-selected="false">🔗 Custom HF Model</button>
-                <button type="button" class="model-tab" data-tab="cloud" role="tab" aria-selected="false">☁️ Own API Key</button>
+                <button type="button" class="model-tab active" data-tab="local" role="tab" aria-selected="true">🤖 Local
+                    Models</button>
+                <button type="button" class="model-tab" data-tab="custom" role="tab" aria-selected="false">🔗 Custom HF
+                    Model</button>
+                <button type="button" class="model-tab" data-tab="cloud" role="tab" aria-selected="false">☁️ Own API
+                    Key</button>
             </div>
 
             <!-- Tab 1: Built-in + Saved Local Models -->
@@ -444,7 +471,8 @@
                 <div class="model-toolbar">
                     <div class="model-filters" id="modelFilters">
                         <button type="button" class="filter-chip active" data-filter="all">All</button>
-                        <button type="button" class="filter-chip" data-filter="cached">⚡ Cached (<span id="cachedCountBadge">0</span>)</button>
+                        <button type="button" class="filter-chip" data-filter="cached">⚡ Cached (<span
+                                id="cachedCountBadge">0</span>)</button>
                         <button type="button" class="filter-chip" data-filter="gpu">GPU</button>
                         <button type="button" class="filter-chip" data-filter="cpu">CPU</button>
                     </div>
@@ -459,7 +487,8 @@
                 <div class="custom-model-card">
                     <div class="form-field">
                         <label for="customModelInput">Hugging Face Model Repo or URL (ONNX-compatible)</label>
-                        <input id="customModelInput" type="text" placeholder="onnx-community/Qwen2.5-3B-Instruct or https://huggingface.co/..." />
+                        <input id="customModelInput" type="text"
+                            placeholder="onnx-community/Qwen2.5-3B-Instruct or https://huggingface.co/..." />
                     </div>
                     <div class="form-row-2">
                         <div class="form-field">
@@ -485,7 +514,8 @@
                     </div>
                     <div id="customModelError" class="panel-inline-msg" hidden></div>
                     <div class="custom-model-actions">
-                        <button type="button" id="loadCustomModelBtn" class="apply-model-btn">Save &amp; Load Model</button>
+                        <button type="button" id="loadCustomModelBtn" class="apply-model-btn">Save &amp; Load
+                            Model</button>
                     </div>
                 </div>
                 <div id="savedCustomList" class="saved-custom-list"></div>
@@ -494,7 +524,8 @@
             <!-- Tab 3: Bring Your Own API Key (Cloud BYOK) -->
             <div id="tabCloudApi" class="model-tab-pane" hidden>
                 <div class="custom-model-card">
-                    <p class="byok-privacy-note">🔒 Your API key stays strictly in this browser's localStorage and calls your chosen provider directly — never sent to JAMES servers.</p>
+                    <p class="byok-privacy-note">🔒 Your API key stays strictly in this browser's localStorage and calls
+                        your chosen provider directly — never sent to JAMES servers.</p>
                     <div class="form-field">
                         <label for="byokProviderSelect">Provider</label>
                         <select id="byokProviderSelect">
@@ -517,7 +548,8 @@
                         <label for="byokApiKeyInput">API Key</label>
                         <div class="key-input-wrap">
                             <input id="byokApiKeyInput" type="password" placeholder="sk-..." autocomplete="off" />
-                            <button type="button" id="toggleApiKeyVisBtn" class="pill-mini-btn" aria-label="Toggle API key visibility">Show</button>
+                            <button type="button" id="toggleApiKeyVisBtn" class="pill-mini-btn"
+                                aria-label="Toggle API key visibility">Show</button>
                         </div>
                     </div>
                     <div id="byokStatusMsg" class="panel-inline-msg" hidden></div>
@@ -569,7 +601,8 @@
             style="padding: 1rem; color: var(--text-color); font-size: 0.95rem; line-height: 1.5;">
             This project works best on a PC with a dedicated GPU.
             <br><br>
-            Since you are on a mobile device or TV, JAMES has automatically loaded a lightweight model to save memory and ensure stability. You can always change the model manually in the settings! ⚙️
+            Since you are on a mobile device or TV, JAMES has automatically loaded a lightweight model to save memory
+            and ensure stability. You can always change the model manually in the settings! ⚙️
         </div>
         <div class="model-panel-footer" style="justify-content: flex-end;">
             <button id="gpuWarningOkBtn" class="apply-model-btn">Understood</button>
@@ -588,7 +621,8 @@
             personalization. Notes are <strong>🔒 stored encrypted</strong> on your device only.
         </div>
         <div id="notesList" class="notes-list">
-            <p class="notes-empty">🤔 JAMES hasn't saved any notes about you yet.<br><small>Notes are saved automatically
+            <p class="notes-empty">🤔 JAMES hasn't saved any notes about you yet.<br><small>Notes are saved
+                    automatically
                     as you chat.</small></p>
         </div>
         <div class="model-panel-footer" style="justify-content: flex-end;">
@@ -608,22 +642,41 @@
             <button id="sharePanelClose" class="icon-btn" aria-label="Close">✕</button>
         </div>
         <div class="notes-panel-description">
-            Help the project grow! Sharing JAMES on your favorite platforms helps more people discover this private, client-side AI. 
+            Help the project grow! Sharing JAMES on your favorite platforms helps more people discover this private,
+            client-side AI.
             <br><br>
-            <a href="./pages/share.html" style="color: var(--accent-color); font-weight: bold; text-decoration: underline;">Read why sharing is critical for this project</a>.
+            <a href="./pages/share.html"
+                style="color: var(--accent-color); font-weight: bold; text-decoration: underline;">Read why sharing is
+                critical for this project</a>.
         </div>
         <div class="notes-list" style="display: flex; flex-direction: column; gap: 0.8rem; margin-top: 1rem;">
-            <button id="nativeShareBtn" class="btn btn-primary" style="background: #2ea44f; color: white; text-align: center; border: none; cursor: pointer; padding: 0.5rem; font-family: inherit; font-weight: bold; border-radius: 4px;">📲 Native Share (Recommended)</button>
+            <button id="nativeShareBtn" class="btn btn-primary"
+                style="background: #2ea44f; color: white; text-align: center; border: none; cursor: pointer; padding: 0.5rem; font-family: inherit; font-weight: bold; border-radius: 4px;">📲
+                Native Share (Recommended)</button>
 
-            <a href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fchatbotjames.onrender.com%2F&text=Check%20out%20JAMES%3A%20a%20100%25%20private%2C%20local%20AI%20chatbot%20running%20entirely%20in%20the%20browser!%20%23LocalAI" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: #1DA1F2; color: white; text-align: center; text-decoration: none;">🐦 Share on X (Twitter)</a>
-            
-            <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fchatbotjames.onrender.com%2F&title=JAMES%3A%20A%20100%25%20private%20local%20AI%20chatbot%20running%20entirely%20in%20the%20browser%20via%20WebGPU" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: #FF4500; color: white; text-align: center; text-decoration: none;">🤖 Share on Reddit</a>
-            
-            <a href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fchatbotjames.onrender.com%2F&t=JAMES%3A%20100%25%20Private%20Local%20AI%20Chatbot%20in%20the%20Browser" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: #FF6600; color: white; text-align: center; text-decoration: none;">🟧 Share on Hacker News</a>
-            
-            <a href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fchatbotjames.onrender.com%2F" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: #0077b5; color: white; text-align: center; text-decoration: none;">💼 Share on LinkedIn</a>
+            <a href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fchatbotjames.onrender.com%2F&text=Check%20out%20JAMES%3A%20a%20100%25%20private%2C%20local%20AI%20chatbot%20running%20entirely%20in%20the%20browser!%20%23LocalAI"
+                target="_blank" rel="noopener noreferrer" class="btn btn-primary"
+                style="background: #1DA1F2; color: white; text-align: center; text-decoration: none;">🐦 Share on X
+                (Twitter)</a>
 
-            <button id="neverShareBtn" class="icon-btn" style="margin-top: 1rem; color: var(--text-muted); font-size: 0.85rem; text-decoration: underline;">Don't show this again</button>
+            <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fchatbotjames.onrender.com%2F&title=JAMES%3A%20A%20100%25%20private%20local%20AI%20chatbot%20running%20entirely%20in%20the%20browser%20via%20WebGPU"
+                target="_blank" rel="noopener noreferrer" class="btn btn-primary"
+                style="background: #FF4500; color: white; text-align: center; text-decoration: none;">🤖 Share on
+                Reddit</a>
+
+            <a href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fchatbotjames.onrender.com%2F&t=JAMES%3A%20100%25%20Private%20Local%20AI%20Chatbot%20in%20the%20Browser"
+                target="_blank" rel="noopener noreferrer" class="btn btn-primary"
+                style="background: #FF6600; color: white; text-align: center; text-decoration: none;">🟧 Share on Hacker
+                News</a>
+
+            <a href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fchatbotjames.onrender.com%2F"
+                target="_blank" rel="noopener noreferrer" class="btn btn-primary"
+                style="background: #0077b5; color: white; text-align: center; text-decoration: none;">💼 Share on
+                LinkedIn</a>
+
+            <button id="neverShareBtn" class="icon-btn"
+                style="margin-top: 1rem; color: var(--text-muted); font-size: 0.85rem; text-decoration: underline;">Don't
+                show this again</button>
         </div>
     </div>
 

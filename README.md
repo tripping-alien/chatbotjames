@@ -32,7 +32,7 @@ JAMES is a fully local, browser-native AI assistant designed with privacy as the
 * **Smart Desktop Notifications:** Intelligently alerts you when long-running local generations finish, but only if you've minimized the window or switched tabs.
 * **Adaptive Context & Prompt Tiering:** Dynamically tailors system prompts and tool catalogs across device tiers (mobile, TV, integrated GPU, desktop) to optimize token efficiency and prevent context exhaustion during games and extended sessions.
 
-## Genesis AI & Living Memory
+## AI & Living Memory
 
 <p align="center">
   <img src="assets/privacy-shield.jpg" alt="JAMES 100% Client-Side Privacy Architecture" width="850">
