@@ -170,6 +170,65 @@
     --surface-color: #090e1c;                   /* alias of --sidebar-bg */
     --bg-surface: #0b1021;                      /* alias of --panel-bg */
 }
+
+[data-theme="light"] {
+    /* Color Palette */
+    --bg-main: #f8fafc;
+    --sidebar-bg: #f1f5f9;
+    --panel-bg: #ffffff;
+
+    /* Accents & Gradients */
+    --primary-purple: #0284c7;
+    --primary-purple-hover: #0369a1;
+    --primary-blue: #059669;
+    --primary-green: #059669;
+    --danger-red: #dc2626;
+    --accent-color: #0284c7;
+
+    --primary-gradient: linear-gradient(135deg, var(--primary-purple), var(--primary-green));
+    --primary-gradient-hover: linear-gradient(135deg, var(--primary-purple-hover), #047857);
+    --bg-gradient: radial-gradient(circle at top center, #ffffff, var(--bg-main) 75%);
+
+    /* Borders & Bubbles */
+    --border: rgba(15, 23, 42, 0.14);
+    --border-light: rgba(15, 23, 42, 0.08);
+    --input-bg: #ffffff;
+    --assistant-bubble: #ffffff;
+    --user-bubble: rgba(2, 132, 199, 0.08);
+
+    /* Typography */
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --disabled-gray: #e2e8f0;
+
+    /* Legacy aliases */
+    --border-color: rgba(15, 23, 42, 0.14);
+    --text-color: #0f172a;
+    --surface-color: #f1f5f9;
+    --bg-surface: #ffffff;
+}
+
+[data-theme="light"] #webgl-bg {
+    display: none;
+}
+
+[data-theme="light"] .install-banner,
+[data-theme="light"] .model-panel {
+    background: #ffffff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .terminal-header,
+[data-theme="light"] .sidebar {
+    background: var(--sidebar-bg);
+}
+
+[data-theme="light"] .chat-sentinel {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.15);
+    color: var(--text-secondary);
+}
  
 * {
     box-sizing: border-box;

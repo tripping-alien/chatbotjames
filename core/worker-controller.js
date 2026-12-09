@@ -56,7 +56,9 @@ class WorkerController {
         });
 
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
-        this.worker.postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        if (!this.isCloudActive()) {
+            this.worker.postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });
         this.pythonWorker.postMessage({ type: 'init' });
     }
@@ -105,6 +107,15 @@ class WorkerController {
         this.cloudConfig = (cloudConfig && cloudConfig.enabled && cloudConfig.apiKey && cloudConfig.model)
             ? { ...cloudConfig }
             : null;
+        if (this.cloudConfig) {
+            this.unloadLocalModel();
+        }
+    }
+
+    unloadLocalModel() {
+        if (this.worker) {
+            this.worker.postMessage({ type: 'unload' });
+        }
     }
 
     isCloudActive() {

@@ -4,9 +4,12 @@ import {
     extractCachedModelsFromUrls,
     getProviderTemplate
 } from './model-config-utils.js';
+import { safeLocalStorage } from './chat-db.js';
 
 const STORAGE_CUSTOM_MODELS = 'james-custom-models';
 const STORAGE_BYOK_CONFIG = 'james-byok-config';
+const STORAGE_MODEL_FILTER = 'james-model-filter';
+const STORAGE_MODEL_TAB = 'james-model-tab';
 const MODEL_CACHE_NAME = 'JAMES-model-cache-v3';
 
 let _gpuInfo = null;
@@ -31,7 +34,7 @@ const applyModelBtn = document.getElementById('applyModelBtn');
 
 function safeReadJson(key, fallback) {
     try {
-        const raw = localStorage.getItem(key);
+        const raw = safeLocalStorage.getItem(key);
         return raw ? JSON.parse(raw) : fallback;
     } catch (_) {
         return fallback;
@@ -40,7 +43,7 @@ function safeReadJson(key, fallback) {
 
 function safeWriteJson(key, val) {
     try {
-        localStorage.setItem(key, JSON.stringify(val));
+        safeLocalStorage.setItem(key, JSON.stringify(val));
     } catch (_) {}
 }
 
@@ -94,7 +97,10 @@ async function purgeModelCache(repoId) {
     await refreshCacheStatus();
 }
 
-function switchTab(tabKey) {
+function switchTab(tabKey, persist = true) {
+    if (persist) {
+        try { safeLocalStorage.setItem(STORAGE_MODEL_TAB, tabKey); } catch (_) {}
+    }
     document.querySelectorAll('.model-tab').forEach(btn => {
         const isMatch = btn.dataset.tab === tabKey;
         btn.classList.toggle('active', isMatch);
@@ -117,6 +123,19 @@ export function setupModelPanel(options = {}) {
 
     _customPresets = getSavedCustomPresets();
 
+    const savedFilter = safeLocalStorage.getItem(STORAGE_MODEL_FILTER);
+    if (savedFilter && ['all', 'gpu', 'cpu', 'cached'].includes(savedFilter)) {
+        _activeFilter = savedFilter;
+        document.querySelectorAll('#modelFilters .filter-chip').forEach(c => {
+            c.classList.toggle('active', (c.dataset.filter || 'all') === _activeFilter);
+        });
+    }
+
+    const savedTab = safeLocalStorage.getItem(STORAGE_MODEL_TAB);
+    if (savedTab && ['local', 'custom', 'cloud'].includes(savedTab)) {
+        switchTab(savedTab, false);
+    }
+
     modelPanelBtn?.addEventListener('click', openModelPanel);
     modelPanelClose?.addEventListener('click', closeModelPanel);
     modelPanelOverlay?.addEventListener('click', closeModelPanel);
@@ -135,6 +154,7 @@ export function setupModelPanel(options = {}) {
     document.querySelectorAll('#modelFilters .filter-chip').forEach(chip => {
         chip.addEventListener('click', () => {
             _activeFilter = chip.dataset.filter || 'all';
+            try { safeLocalStorage.setItem(STORAGE_MODEL_FILTER, _activeFilter); } catch (_) {}
             document.querySelectorAll('#modelFilters .filter-chip').forEach(c => {
                 c.classList.toggle('active', c === chip);
             });

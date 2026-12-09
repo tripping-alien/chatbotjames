@@ -32,6 +32,15 @@ export function releaseWakeLock() {
 // ─── Sound Engine (Web Audio API, no external files) ─────────────────────────
 // Lazily initialized on first use — browsers block AudioContext before a user gesture.
 let _audioCtx = null;
+let _soundEnabled = true;
+
+export function isSoundEnabled() {
+    return _soundEnabled;
+}
+
+export function setSoundEnabled(enabled) {
+    _soundEnabled = enabled !== false && enabled !== 'false';
+}
 
 function _getAudioCtx() {
     if (!_audioCtx) {
@@ -43,6 +52,7 @@ function _getAudioCtx() {
 }
 
 function _playTone({ freq = 440, type = 'sine', gainPeak = 0.18, duration = 0.12, rampUp = 0.01, rampDown = 0.10 } = {}) {
+    if (!_soundEnabled) return;
     try {
         const ctx = _getAudioCtx();
         if (ctx.state === 'suspended') ctx.resume();

@@ -200,6 +200,17 @@
     }
   }
   </script>
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('james-theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <!-- We use vanilla JS to control panels for maximum compatibility with the legacy architecture -->
@@ -316,6 +327,14 @@
                 </div>
                 <div class="header-right">
                     <span class="version-tag">Genesis</span>
+                    <button id="soundToggleBtn" class="icon-btn" title="Toggle sound effects"
+                        aria-label="Toggle sound effects">
+                        🔊
+                    </button>
+                    <button id="themeToggleBtn" class="icon-btn" title="Toggle light/dark theme"
+                        aria-label="Toggle light/dark theme">
+                        ☀️
+                    </button>
                     <button id="notesBtn" class="icon-btn" title="No memory notes yet"
                         aria-label="View personalization notes">
                         🧠

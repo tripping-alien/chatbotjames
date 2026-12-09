@@ -23,7 +23,7 @@ import { smallTalk } from '../nlp/smalltalk.js';
 
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
-import { playSendSound, playDoneSound, playReceiveSound } from './audio-wakelock.js';
+import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled } from './audio-wakelock.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
     setupMessageRenderer,
@@ -1640,6 +1640,43 @@ if (document.readyState === 'loading') {
 (async () => {
     try {
         await initConfigCache();
+        // Restore theme & sound preferences from persisted config
+        const savedTheme = safeLocalStorage.getItem('james-theme');
+        const activeTheme = (savedTheme === 'light' || savedTheme === 'dark')
+            ? savedTheme
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', activeTheme);
+        const themeBtn = document.getElementById('themeToggleBtn');
+        if (themeBtn) {
+            themeBtn.textContent = activeTheme === 'light' ? '🌙' : '☀️';
+            themeBtn.title = activeTheme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            themeBtn.addEventListener('click', () => {
+                const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-theme', next);
+                safeLocalStorage.setItem('james-theme', next);
+                themeBtn.textContent = next === 'light' ? '🌙' : '☀️';
+                themeBtn.title = next === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            });
+        }
+
+        const savedSound = safeLocalStorage.getItem('james-sound-enabled');
+        setSoundEnabled(savedSound !== 'false');
+        const soundBtn = document.getElementById('soundToggleBtn');
+        if (soundBtn) {
+            const syncSoundBtn = () => {
+                const on = isSoundEnabled();
+                soundBtn.textContent = on ? '🔊' : '🔇';
+                soundBtn.title = on ? 'Mute sound effects' : 'Enable sound effects';
+            };
+            syncSoundBtn();
+            soundBtn.addEventListener('click', () => {
+                const next = !isSoundEnabled();
+                setSoundEnabled(next);
+                safeLocalStorage.setItem('james-sound-enabled', String(next));
+                syncSoundBtn();
+            });
+        }
+
         uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
         const _savedCloud = getSavedCloudConfig();
         if (_savedCloud && _savedCloud.enabled && _savedCloud.apiKey && _savedCloud.model) {
@@ -1812,11 +1849,22 @@ setupModelPanel({
     onDisableCloud: () => {
         workerController.setCloudConfig(null);
         const fallbackId = globalState.activePresetId || 'lite-smollm-135m-q4';
-        uiManager.updateStatusMeta('Restoring on-device AI…');
-        uiManager.updateStatusText('READY');
-        updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         const match = globalState.presets.find(p => p.id === fallbackId);
+        uiManager.updateProgress(0);
+        uiManager.updateStatusMeta(`Loading ${match ? match.label : 'on-device AI'}…`);
+        globalState.isModelLoading = true;
+        uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
+        uiManager.updateStatusText('LOADING MODEL…');
+        updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         if (match) uiManager.updateActiveModelLabel(match.label);
+        if (workerController.worker) {
+            workerController.worker.postMessage({
+                type: 'init',
+                forcePresetId: fallbackId,
+                screenWidth: window.screen?.width,
+                maxTouchPoints: navigator.maxTouchPoints
+            });
+        }
     }
 });
 
