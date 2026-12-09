@@ -688,7 +688,7 @@
                 </ul>
             </section>
             <section class="doc-section" id="smalltalk">
-                <h2>Smalltalk & Instant Responses</h2>
+                <h2>Smalltalk &amp; Instant Responses</h2>
                 <p>JAMES features a built-in <strong>SmallTalkHandler</strong> that intercepts common conversational inputs (e.g., greetings, farewells, simple math, philosophy, jokes) and responds instantly without invoking the heavier LLM. This provides a snappy, zero-delay conversational experience, saving battery and compute.</p>
                 <div class="callout">Try asking JAMES about its favorite color, how to survive a zombie apocalypse, or tell it a joke!</div>
             </section>
@@ -697,7 +697,7 @@
                 <p>The stop button instantly halts any active generation by aborting the inference session within the Web Worker. This cancels the stream, removes the thinking indicator, and preserves terminal responsiveness without reloading the page.</p>
                 <ol>
                     <li>Worker abort signal is dispatched immediately.</li>
-                    <li>Active stream is cancelled and any partial generated text is preserved.</li>
+                    <li>Active stream is canceled and any partial generated text is preserved.</li>
                     <li>The thinking indicator is cleared and the terminal resets to the READY state.</li>
                 </ol>
                 <div class="callout">Stopping halts generation cleanly in-place. The model remains loaded in the worker cache with no page refresh or re-download needed.</div>
@@ -981,7 +981,6 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
                 <div class="arch-diagram">
                     <strong>Browser Main Thread</strong>
                     <br>&rarr; app.js (UI &amp; State)
-                    <br>&rarr; Alpine.js (Declarative UI State Management)
                     <br>&rarr; tools/ (Modular Tool Routing, Maps &amp; Rules)
                     <br><br><strong>Web Worker (worker.js &amp; worker-*.js)</strong>
                     <br>&rarr; Inference, Prompts &amp; Hardware Detection
@@ -1059,7 +1058,7 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
     <footer class="page-footer">
         <div class="footer-inner">
             <span>JAMES</span>
-            <span>By <a href="https://github.com/tripping-alien" target="_blank" rel="noopener">SmallTalk Apps</a></span>
+            <span>By <a href="https://smalltalkapps.art" target="_blank" rel="noopener">SmallTalk Apps</a></span>
             <span><a href="./about.html">About</a> · <a href="../index.html">Terminal</a> · MIT License</span>
         </div>
     </footer>
