@@ -56,6 +56,7 @@ class WorkerController {
         });
 
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
+
         if (this.isCloudActive()) {
             this.worker.postMessage({ type: 'detect-hardware', screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         } else {
