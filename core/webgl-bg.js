@@ -26,6 +26,7 @@ const initWebGLBackground = () => {
         precision highp float;
         uniform vec2 u_resolution;
         uniform float u_time;
+        uniform float u_light;
 
         void main() {
             vec2 uv = gl_FragCoord.xy / u_resolution.xy;
@@ -63,6 +64,13 @@ const initWebGLBackground = () => {
                 color += vec3(0.0, 1.0, 0.4) * noise * 0.015;
             }
 
+            if (u_light > 0.5) {
+                // Light theme: soft grey base with darker grey grid and subtle grain
+                float lum = dot(color, vec3(0.299, 0.587, 0.114));
+                float g = clamp(lum * 6.0, 0.0, 1.0);
+                vec3 light = mix(vec3(0.89, 0.91, 0.93), vec3(0.62, 0.66, 0.72), g);
+                color = light;
+            }
             gl_FragColor = vec4(color, 1.0);
         }
     `;
@@ -118,6 +126,13 @@ const initWebGLBackground = () => {
 
     const resolutionLoc = gl.getUniformLocation(program, 'u_resolution');
     const timeLoc = gl.getUniformLocation(program, 'u_time');
+    const lightLoc = gl.getUniformLocation(program, 'u_light');
+    const applyTheme = () => {
+        const light = document.documentElement.getAttribute('data-theme') === 'light';
+        gl.uniform1f(lightLoc, light ? 1.0 : 0.0);
+    };
+    applyTheme();
+    new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
     let startTime = Date.now();
 

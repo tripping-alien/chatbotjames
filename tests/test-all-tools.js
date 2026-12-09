@@ -411,7 +411,7 @@ try {
 
     // ASCII art execution
     const asciiRes = await TOOL_HANDLERS.ascii_art({ text: 'SUC' });
-    check('ascii_art returns rendered banner', typeof asciiRes === 'string' && asciiRes.includes('___'));
+    check('ascii_art returns rendered banner', typeof asciiRes === 'string' && asciiRes.split('\n').length === 5 && asciiRes.includes('#'));
 
     // Wikipedia execution
     const wikiRes = await TOOL_HANDLERS.wikipedia({ query: 'Alan Turing' });

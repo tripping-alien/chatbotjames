@@ -210,7 +210,8 @@
 }
 
 [data-theme="light"] #webgl-bg {
-    display: none;
+    display: block;
+    opacity: 0.9;
 }
 
 [data-theme="light"] .install-banner,

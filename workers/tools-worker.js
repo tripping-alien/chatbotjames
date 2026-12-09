@@ -860,20 +860,47 @@ async function ipTool(params) {
 
 // ── ASCII Art ─────────────────────────────────────────────────────────────
 async function asciiArtTool(params) {
-    const { text, font = 'standard' } = params;
+    const { text } = params;
     if (!text) throw new Error('ascii_art requires a text parameter');
+    // Rendered fully offline (the old external API is dead). `font` is accepted but ignored.
+    return renderAsciiBanner(String(text).slice(0, 40));
+}
 
-    // We try asciified first, fallback to basic text if it fails
-    try {
-        const url = new URL('https://asciified.thelicato.io/api/v2/ascii');
-        url.searchParams.append('text', text);
-        url.searchParams.append('font', font);
-        const res = await fetch(url);
-        if (res.ok) return await res.text();
-    } catch (e) {
-        console.warn('ASCII art failed:', e);
-    }
-    throw new Error('Failed to generate ASCII art. Service might be down.');
+// 5x5 block font, rows separated by '/'
+const ASCII_FONT = {
+    A: ' ### /#   #/#####/#   #/#   #', B: '#### /#   #/#### /#   #/#### ',
+    C: ' ####/#    /#    /#    / ####', D: '#### /#   #/#   #/#   #/#### ',
+    E: '#####/#    /#### /#    /#####', F: '#####/#    /#### /#    /#    ',
+    G: ' ####/#    /# ###/#   #/ ####', H: '#   #/#   #/#####/#   #/#   #',
+    I: '#####/  #  /  #  /  #  /#####', J: '#####/   # /   # /#  # / ##  ',
+    K: '#   #/#  # /###  /#  # /#   #', L: '#    /#    /#    /#    /#####',
+    M: '#   #/## ##/# # #/#   #/#   #', N: '#   #/##  #/# # #/#  ##/#   #',
+    O: ' ### /#   #/#   #/#   #/ ### ', P: '#### /#   #/#### /#    /#    ',
+    Q: ' ### /#   #/# # #/#  # / ## #', R: '#### /#   #/#### /#  # /#   #',
+    S: ' ####/#    / ### /    #/#### ', T: '#####/  #  /  #  /  #  /  #  ',
+    U: '#   #/#   #/#   #/#   #/ ### ', V: '#   #/#   #/#   #/ # # /  #  ',
+    W: '#   #/#   #/# # #/## ##/#   #', X: '#   #/ # # /  #  / # # /#   #',
+    Y: '#   #/ # # /  #  /  #  /  #  ', Z: '#####/   # /  #  / #   /#####',
+    0: ' ### /#  ##/# # #/##  #/ ### ', 1: '  #  / ##  /  #  /  #  /#####',
+    2: ' ### /#   #/  ## / #   /#####', 3: '#### /    #/ ### /    #/#### ',
+    4: '#   #/#   #/#####/    #/    #', 5: '#####/#    /#### /    #/#### ',
+    6: ' ### /#    /#### /#   #/ ### ', 7: '#####/    #/   # /  #  / #   ',
+    8: ' ### /#   #/ ### /#   #/ ### ', 9: ' ### /#   #/ ####/    #/ ### ',
+    ' ': '     /     /     /     /     ', '!': '  #  /  #  /  #  /     /  #  ',
+    '?': ' ### /#   #/  ## /     /  #  ', '.': '     /     /     /     /  #  ',
+    ',': '     /     /     /  #  / #   ', '-': '     /     /#####/     /     ',
+    '_': '     /     /     /     /#####', ':': '     /  #  /     /  #  /     ',
+    "'": '  #  /  #  /     /     /     ', '+': '     /  #  /#####/  #  /     ',
+    '=': '     /#####/     /#####/     ', '/': '    #/   # /  #  / #   /#    ',
+    '*': '# # #/ ### /#####/ ### /# # #', '#': ' # # /#####/ # # /#####/ # # ',
+    '<': '   # /  #  / #   /  #  /   # ', '>': ' #   /  #  /   # /  #  / #   '
+};
+
+function renderAsciiBanner(text) {
+    const glyphs = [...text.toUpperCase()].map(ch => (ASCII_FONT[ch] || ASCII_FONT['?']).split('/'));
+    const rows = [];
+    for (let r = 0; r < 5; r++) rows.push(glyphs.map(g => g[r]).join(' ').replace(/\s+$/, ''));
+    return rows.join('\n');
 }
 
 // ── Main message handler ──────────────────────────────────────────────────
