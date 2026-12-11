@@ -981,7 +981,7 @@ function sendMessage(preExecutedMove = null) {
 
     chatManager.updateChatName(chatManager.currentChatId, text || filesToSend.map(f => f.name).join(', ') || 'File upload');
 
-    if (filesToSend.length === 0 && !workerController.isCloudActive()) {
+    if (filesToSend.length === 0) {
         const canned = smallTalk.match(processedText);
         if (canned) {
             simulateCannedResponse(canned); // Need to patch simulateCannedResponse to use global state

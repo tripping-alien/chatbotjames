@@ -27,6 +27,36 @@ export class SmallTalkHandler {
         // ── Raw pattern definitions ────────────────────────────────────────────
         const rawPatterns = [
 
+            // ── Donate / Support via PayPal ────────────────────────────────────
+            {
+                triggers: [
+                    'donate', 'donation', 'donations', 'paypal', 'support', 'support you',
+                    'support james', 'support this project', 'support the cause',
+                    'buy you a coffee', 'buy me a coffee', 'tip', 'tip jar', 'sponsor',
+                    'how can i support', 'how to donate', 'want to donate',
+                ],
+                responses: [
+                    "JAMES is 100% free, open, and privacy-first with zero subscriptions. If you'd like to support independent development and help keep projects like this alive, you can donate via PayPal at https://paypal.me/andreylop — every contribution truly helps!",
+                    "Thank you for thinking of supporting the cause! You can send a donation through PayPal at https://paypal.me/andreylop to help fund JAMES and future privacy-first apps from SmallTalk Apps (https://smalltalkapps.art).",
+                    "Want to back independent, ad-free AI and indie games? Donations via PayPal at https://paypal.me/andreylop go directly toward keeping JAMES and SmallTalk Apps (https://smalltalkapps.art) free and improving!",
+                ],
+            },
+
+            // ── SmallTalk Apps Studio & Portfolio ──────────────────────────────
+            {
+                triggers: [
+                    'smalltalk', 'smalltalk apps', 'smalltalkapps', 'smalltalkapps.art',
+                    'other apps', 'your apps', 'your games', 'more apps', 'more games',
+                    'what else do you make', 'what apps do you make', 'studio website',
+                    'about smalltalk', 'about smalltalk apps',
+                ],
+                responses: [
+                    "I'm built by SmallTalk Apps — an independent studio crafting fast 60–120 FPS Android arcade games and privacy-first web tools! Explore all our games and apps (like 2D Physics Sandbox, Ragdoll Duels, Tap Plane, Bee Smasher, Car Dodge, Pixel Escape, Jumpy Box, Dice Roller 3D, and TextDrive) at https://smalltalkapps.art.",
+                    "Check out SmallTalk Apps at https://smalltalkapps.art! We build lightweight, privacy-focused Android apps, retro arcade games with live global leaderboards, and local-first web tools like JAMES. If you enjoy our work, you can also support the cause via PayPal at https://paypal.me/andreylop.",
+                    "SmallTalk Apps (https://smalltalkapps.art) is the indie studio behind JAMES, TextDrive, 2D Physics Sandbox, Ragdoll Duels, and a whole lineup of classic Android arcade games — all built with a local-first privacy mindset. Support us anytime at https://paypal.me/andreylop!",
+                ],
+            },
+
             // ── Greetings (Multilingual) ────────────────────────────────────────
             {
                 triggers: [
