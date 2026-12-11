@@ -165,10 +165,12 @@ class WorkerController {
             if (this.onThinking) this.onThinking(chatId, targetId);
             const { streamCloudChat } = await import('./cloud-client.js');
             const { systemPrompt: FULL_SYSTEM_PROMPT } = await import('../workers/worker-system-prompt.js');
-            const filtered = (messages || []).filter(m => m && m.role !== 'system');
+            const conversation = (messages || [])
+                .filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0)
+                .map(m => (m.role === 'system' ? { role: 'user', content: m.content } : m));
             const cloudMessages = [
                 { role: 'system', content: FULL_SYSTEM_PROMPT },
-                ...filtered
+                ...conversation
             ];
 
             const finalResponse = await streamCloudChat({
