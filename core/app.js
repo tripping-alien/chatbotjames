@@ -978,7 +978,7 @@ function sendMessage(preExecutedMove = null) {
 
     chatManager.updateChatName(chatManager.currentChatId, text || filesToSend.map(f => f.name).join(', ') || 'File upload');
 
-    if (filesToSend.length === 0) {
+    if (filesToSend.length === 0 && !workerController.isCloudActive()) {
         const canned = smallTalk.match(processedText);
         if (canned) {
             simulateCannedResponse(canned); // Need to patch simulateCannedResponse to use global state
@@ -1875,7 +1875,7 @@ setupModelPanel({
         globalState.isModelLoading = true;
         uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
         uiManager.updateStatusText('LOADING MODEL…');
-        workerController.worker.postMessage({
+        workerController.ensureLocalWorker().postMessage({
             type: 'init',
             forcePresetId: selectedId,
             forcePresetObj: resolvedCustom,
@@ -1904,14 +1904,12 @@ setupModelPanel({
         uiManager.updateStatusText('LOADING MODEL…');
         updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         if (match) uiManager.updateActiveModelLabel(match.label);
-        if (workerController.worker) {
-            workerController.worker.postMessage({
-                type: 'init',
-                forcePresetId: fallbackId,
-                screenWidth: window.screen?.width,
-                maxTouchPoints: navigator.maxTouchPoints
-            });
-        }
+        workerController.ensureLocalWorker().postMessage({
+            type: 'init',
+            forcePresetId: fallbackId,
+            screenWidth: window.screen?.width,
+            maxTouchPoints: navigator.maxTouchPoints
+        });
     }
 });
 

@@ -35,16 +35,22 @@ class WorkerController {
         this.onToolCalls = null; // (message, targetId, chatId)
     }
 
+    ensureLocalWorker() {
+        if (!this.worker) {
+            this.worker = new Worker('workers/worker.js?v=7', { type: 'module' });
+            this.worker.onmessage = this.workerMessageHandler.bind(this);
+            this.worker.onerror = (e) => {
+                console.error('WORKER ERROR:', e);
+                if (this.onWorkerStatus) this.onWorkerStatus('error', 'Worker failed to load: ' + e.message, e);
+            };
+        }
+        return this.worker;
+    }
+
     initWorkers(safeLocalStorage) {
-        this.worker = new Worker('workers/worker.js?v=7', { type: 'module' });
         this.toolsWorker = new Worker('workers/tools-worker.js?v=6', { type: 'module' });
         this.pythonWorker = new Worker('workers/python-worker.js?v=7');
 
-        this.worker.onmessage = this.workerMessageHandler.bind(this);
-        this.worker.onerror = (e) => {
-            console.error('WORKER ERROR:', e);
-            if (this.onWorkerStatus) this.onWorkerStatus('error', 'Worker failed to load: ' + e.message, e);
-        };
         this.toolsWorker.onerror = (e) => {
             console.error('TOOLS-WORKER ERROR (this will cause all tool RPCs to time out):', e);
         };
@@ -57,10 +63,8 @@ class WorkerController {
 
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
 
-        if (this.isCloudActive()) {
-            this.worker.postMessage({ type: 'detect-hardware', screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
-        } else {
-            this.worker.postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        if (!this.isCloudActive()) {
+            this.ensureLocalWorker().postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });
         this.pythonWorker.postMessage({ type: 'init' });
@@ -116,8 +120,12 @@ class WorkerController {
     }
 
     unloadLocalModel() {
+        this._workerBusyTargetId = null;
+        this._queuedQuery = null;
         if (this.worker) {
-            this.worker.postMessage({ type: 'unload' });
+            try { this.worker.postMessage({ type: 'unload' }); } catch (_) {}
+            try { this.worker.terminate(); } catch (_) {}
+            this.worker = null;
         }
     }
 
@@ -142,7 +150,7 @@ class WorkerController {
         }
         this._queuedQuery = null;
         this._workerBusyTargetId = targetId;
-        this.worker.postMessage({
+        this.ensureLocalWorker().postMessage({
             type: 'query',
             messages: messages,
             targetId: targetId,
@@ -155,15 +163,8 @@ class WorkerController {
         let accumulated = '';
         try {
             if (this.onThinking) this.onThinking(chatId, targetId);
-            const [{ streamCloudChat }, { systemPrompt }] = await Promise.all([
-                import('./cloud-client.js'),
-                import('../workers/worker-system-prompt.js')
-            ]);
-            const cleanMsgs = (messages || []).filter(m => !(m.content || '').includes('Tools available'));
-            const hasSystem = cleanMsgs.length > 0 && cleanMsgs[0].role === 'system';
-            const cloudMessages = hasSystem
-                ? [{ role: 'system', content: `${systemPrompt}\n\n${cleanMsgs[0].content}` }, ...cleanMsgs.slice(1)]
-                : [{ role: 'system', content: systemPrompt }, ...cleanMsgs];
+            const { streamCloudChat } = await import('./cloud-client.js');
+            const cloudMessages = (messages || []).filter(m => !(m.content || '').includes('Tools available'));
 
             const finalResponse = await streamCloudChat({
                 cloudConfig: this.cloudConfig,

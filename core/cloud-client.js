@@ -80,7 +80,7 @@ export async function streamCloudChat({
             },
             body: JSON.stringify({
                 model: cloudConfig.model,
-                max_tokens: 2048,
+                max_tokens: 4096,
                 stream: true,
                 ...(systemParts ? { system: systemParts } : {}),
                 messages: convoMessages
@@ -107,6 +107,7 @@ export async function streamCloudChat({
         },
         body: JSON.stringify({
             model: cloudConfig.model,
+            max_tokens: 8192,
             stream: true,
             messages: cleanMessages
         })
@@ -135,6 +136,21 @@ async function readSseText(response, signal, extractDelta, onChunk) {
     let buffer = '';
     let accumulated = '';
 
+    const processLine = (rawLine) => {
+        const line = rawLine.trim();
+        if (!line || !line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') return;
+        try {
+            const parsed = JSON.parse(payload);
+            const delta = extractDelta(parsed);
+            if (delta) {
+                accumulated += delta;
+                if (onChunk) onChunk(accumulated);
+            }
+        } catch (_) {}
+    };
+
     while (true) {
         if (signal?.aborted) {
             try { await reader.cancel(); } catch (_) {}
@@ -147,18 +163,15 @@ async function readSseText(response, signal, extractDelta, onChunk) {
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || '';
         for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line || !line.startsWith('data:')) continue;
-            const payload = line.slice(5).trim();
-            if (payload === '[DONE]') continue;
-            try {
-                const parsed = JSON.parse(payload);
-                const delta = extractDelta(parsed);
-                if (delta) {
-                    accumulated += delta;
-                    if (onChunk) onChunk(accumulated);
-                }
-            } catch (_) {}
+            processLine(rawLine);
+        }
+    }
+
+    // Flush any remaining UTF-8 bytes and trailing SSE line without a final newline
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+        for (const rawLine of buffer.split(/\r?\n/)) {
+            processLine(rawLine);
         }
     }
     return accumulated;
