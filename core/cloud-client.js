@@ -66,61 +66,81 @@ export async function streamCloudChat({
     const format = cloudConfig.provider === 'anthropic' ? 'anthropic' : 'openai';
     const cleanMessages = sanitizeMessages(messages);
 
-    if (format === 'anthropic') {
-        const systemParts = cleanMessages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
-        const convoMessages = cleanMessages.filter(m => m.role !== 'system');
-        const res = await fetch(`${baseUrl}/messages`, {
+    // Guard against hung cloud requests / stalled SSE streams (45s timeout)
+    const timeoutController = new AbortController();
+    const onExternalAbort = () => timeoutController.abort();
+    if (signal) {
+        if (signal.aborted) timeoutController.abort();
+        else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timeoutId = setTimeout(() => timeoutController.abort(), 45000);
+    const reqSignal = timeoutController.signal;
+
+    try {
+        if (format === 'anthropic') {
+            const systemParts = cleanMessages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+            const convoMessages = cleanMessages.filter(m => m.role !== 'system');
+            const res = await fetch(`${baseUrl}/messages`, {
+                method: 'POST',
+                signal: reqSignal,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': cloudConfig.apiKey,
+                    'anthropic-version': '2023-06-01',
+                    'anthropic-dangerous-direct-browser-access': 'true'
+                },
+                body: JSON.stringify({
+                    model: cloudConfig.model,
+                    max_tokens: 4096,
+                    stream: true,
+                    ...(systemParts ? { system: systemParts } : {}),
+                    messages: convoMessages
+                })
+            });
+            if (!res.ok) {
+                const errText = await res.text().catch(() => '');
+                throw new Error(`Cloud API error (${res.status}): ${errText.slice(0, 200) || res.statusText}`);
+            }
+            return await readSseText(res, reqSignal, (evt) => {
+                if (evt?.type === 'content_block_delta' && evt?.delta?.text) {
+                    return evt.delta.text;
+                }
+                return '';
+            }, onChunk);
+        }
+
+        const res = await fetch(`${baseUrl}/chat/completions`, {
             method: 'POST',
-            signal,
+            signal: reqSignal,
             headers: {
                 'Content-Type': 'application/json',
-                'x-api-key': cloudConfig.apiKey,
-                'anthropic-version': '2023-06-01',
-                'anthropic-dangerous-direct-browser-access': 'true'
+                'Authorization': `Bearer ${cloudConfig.apiKey}`
             },
             body: JSON.stringify({
                 model: cloudConfig.model,
-                max_tokens: 4096,
+                max_tokens: 8192,
                 stream: true,
-                ...(systemParts ? { system: systemParts } : {}),
-                messages: convoMessages
+                messages: cleanMessages
             })
         });
+
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
             throw new Error(`Cloud API error (${res.status}): ${errText.slice(0, 200) || res.statusText}`);
         }
-        return await readSseText(res, signal, (evt) => {
-            if (evt?.type === 'content_block_delta' && evt?.delta?.text) {
-                return evt.delta.text;
-            }
-            return '';
+
+        return await readSseText(res, reqSignal, (evt) => {
+            return evt?.choices?.[0]?.delta?.content || evt?.choices?.[0]?.message?.content || '';
         }, onChunk);
+    } catch (err) {
+        if (err?.name === 'AbortError' && !(signal && signal.aborted)) {
+            throw new Error('Cloud API request timed out after 45s. Please try again.');
+        }
+        throw err;
+    } finally {
+        clearTimeout(timeoutId);
+        if (signal) signal.removeEventListener('abort', onExternalAbort);
     }
-
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        signal,
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${cloudConfig.apiKey}`
-        },
-        body: JSON.stringify({
-            model: cloudConfig.model,
-            max_tokens: 8192,
-            stream: true,
-            messages: cleanMessages
-        })
-    });
-
-    if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Cloud API error (${res.status}): ${errText.slice(0, 200) || res.statusText}`);
-    }
-
-    return await readSseText(res, signal, (evt) => {
-        return evt?.choices?.[0]?.delta?.content || evt?.choices?.[0]?.message?.content || '';
-    }, onChunk);
 }
 
 async function readSseText(response, signal, extractDelta, onChunk) {
