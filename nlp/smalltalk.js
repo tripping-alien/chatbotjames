@@ -1845,8 +1845,9 @@ export class SmallTalkHandler {
         // Character trie for O(L) longest-prefix matching.
         // Node shape: { children: Map<char, node>, patternIndex: number|null }
         this._trie = { children: new Map(), patternIndex: null };
-        // Also collect short triggers for the fuzzy pass.
-        this._fuzzyTriggers = [];
+        // SymSpell 1-delete index for O(L) Levenshtein <= 1 fuzzy matching.
+        // Maps every 1-char deletion of short triggers (3..20 chars) -> pattern index.
+        this._deleteMap = new Map();
         for (let i = 0; i < this._patterns.length; i++) {
             for (const t of this._patterns[i].triggers) {
                 // Insert into trie
@@ -1861,9 +1862,14 @@ export class SmallTalkHandler {
                 if (node.patternIndex === null) {
                     node.patternIndex = i;
                 }
-                // Fuzzy candidates (short only)
-                if (t.length <= 20) {
-                    this._fuzzyTriggers.push({ trigger: t, patternIndex: i });
+                // Precompute 1-char deletions for O(L) SymSpell fuzzy matching
+                if (t.length >= 3 && t.length <= 20) {
+                    for (let k = 0; k < t.length; k++) {
+                        const del = t.slice(0, k) + t.slice(k + 1);
+                        if (!this._deleteMap.has(del)) {
+                            this._deleteMap.set(del, i);
+                        }
+                    }
                 }
             }
         }
@@ -2011,26 +2017,26 @@ export class SmallTalkHandler {
             }
         }
 
-        // ── Pass 3: Fuzzy (Levenshtein ≤ 1) ────────────────────────────────
-        // Only for short inputs so cost stays bounded, and only for inputs >= 4 chars
-        // to prevent drastic 1-char edits on tiny words (e.g. "ye" matching "bye").
-        if (normalized.length >= 4 && normalized.length <= 40) {
-            let bestDist = Infinity;
-            let bestPatternIdx = -1;
-
-            for (let i = 0; i < this._fuzzyTriggers.length; i++) {
-                const ft = this._fuzzyTriggers[i];
-                if (Math.abs(normalized.length - ft.trigger.length) > 1) continue;
-                const dist = this._editDistance(normalized, ft.trigger, 1);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    bestPatternIdx = ft.patternIndex;
-                    if (bestDist === 0) break;         // can't do better
-                }
+        // ── Pass 3: O(L) SymSpell Fuzzy (Levenshtein ≤ 1) ──────────────────
+        // Covers all 1-char deletions, insertions, and substitutions in O(L) Map lookups.
+        // Only for inputs 4..21 chars to prevent drastic edits on tiny words.
+        if (normalized.length >= 4 && normalized.length <= 21) {
+            // 1. User omitted 1 char (e.g. "helo" -> "hello")
+            const omitHit = this._deleteMap.get(normalized);
+            if (omitHit !== undefined) {
+                return this._pick(this._patterns[omitHit]);
             }
-
-            if (bestPatternIdx !== -1 && bestDist <= 1) {
-                return this._pick(this._patterns[bestPatternIdx]);
+            // 2. User inserted 1 char (e.g. "helllo" -> "hello") or substituted 1 char ("hella" -> "hello")
+            for (let k = 0; k < normalized.length; k++) {
+                const del = normalized.slice(0, k) + normalized.slice(k + 1);
+                const insHit = this._exactMap.get(del);
+                if (insHit !== undefined) {
+                    return this._pick(this._patterns[insHit]);
+                }
+                const subHit = this._deleteMap.get(del);
+                if (subHit !== undefined) {
+                    return this._pick(this._patterns[subHit]);
+                }
             }
         }
 
