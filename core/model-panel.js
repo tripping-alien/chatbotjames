@@ -57,6 +57,11 @@ export function getSavedCloudConfig() {
     return cfg && typeof cfg === 'object' ? cfg : null;
 }
 
+function isCloudModeEnabled() {
+    const cfg = getSavedCloudConfig();
+    return !!(cfg && cfg.enabled && cfg.apiKey && cfg.model);
+}
+
 function getAllPresets() {
     const merged = [..._presets];
     for (const c of _customPresets) {
@@ -141,7 +146,8 @@ export function setupModelPanel(options = {}) {
     modelPanelOverlay?.addEventListener('click', closeModelPanel);
 
     applyModelBtn?.addEventListener('click', () => {
-        if (!_selectedPresetId || _selectedPresetId === _activePresetId) return;
+        const effectiveActiveId = isCloudModeEnabled() ? null : _activePresetId;
+        if (!_selectedPresetId || _selectedPresetId === effectiveActiveId) return;
         const customMatch = _customPresets.find(p => p.id === _selectedPresetId) || null;
         closeModelPanel();
         if (_onApplyModel) _onApplyModel(_selectedPresetId, customMatch);
@@ -413,7 +419,8 @@ function renderModelListOnly() {
 
         presets.forEach(preset => {
             totalRendered++;
-            const isRunning = preset.id === _activePresetId;
+            const effectiveActiveId = isCloudModeEnabled() ? null : _activePresetId;
+            const isRunning = preset.id === effectiveActiveId;
             const isSelected = preset.id === _selectedPresetId;
             const isCached = _cachedPresetIds.has(preset.id) || _cachedRepoIds.has(preset.model);
 
@@ -483,12 +490,13 @@ function renderModelListOnly() {
 
 export function selectPreset(id) {
     _selectedPresetId = id;
+    const effectiveActiveId = isCloudModeEnabled() ? null : _activePresetId;
     document.querySelectorAll('.preset-card').forEach(el => {
         const elId = el.dataset.presetId;
-        el.classList.toggle('preset-selected', elId === id && elId !== _activePresetId);
-        el.classList.toggle('preset-active-running', elId === _activePresetId);
+        el.classList.toggle('preset-selected', elId === id && elId !== effectiveActiveId);
+        el.classList.toggle('preset-active-running', elId === effectiveActiveId);
     });
-    if (applyModelBtn) applyModelBtn.disabled = (id === _activePresetId);
+    if (applyModelBtn) applyModelBtn.disabled = (id === effectiveActiveId);
 }
 
 export function refreshPresetCards() {
