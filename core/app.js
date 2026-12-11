@@ -770,9 +770,12 @@ function getMessagesWindow(messages) {
     const _params       = typeof _activePreset?.params === 'number' ? _activePreset.params : 1;
     const _isLite       = String(_activePreset?.id || '').startsWith('lite-') || _params < 0.5;
     const _isConstrained = isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated;
-    const _tierKey      = _isLite
-        ? 'lite'
-        : ((_isGame || _isConstrained || _params < 3.0) ? 'compact' : _presetTierKey(_params));
+    const _isCloud      = workerController.isCloudActive();
+    const _tierKey      = _isCloud
+        ? '3b'
+        : (_isLite
+            ? 'lite'
+            : ((_isGame || _isConstrained || _params < 3.0) ? 'compact' : _presetTierKey(_params)));
     const _tierCfg      = CONFIG.tiers[_tierKey] || CONFIG.tiers['compact'];
     const _maxHistory   = _tierCfg.maxHistory;
 

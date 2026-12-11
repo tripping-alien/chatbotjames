@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.25';
+const CACHE_NAME = 'JAMES-v5.26';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];

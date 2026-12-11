@@ -164,7 +164,12 @@ class WorkerController {
         try {
             if (this.onThinking) this.onThinking(chatId, targetId);
             const { streamCloudChat } = await import('./cloud-client.js');
-            const cloudMessages = (messages || []).filter(m => !(m.content || '').includes('Tools available'));
+            const { systemPrompt: FULL_SYSTEM_PROMPT } = await import('../workers/worker-system-prompt.js');
+            const filtered = (messages || []).filter(m => m && m.role !== 'system');
+            const cloudMessages = [
+                { role: 'system', content: FULL_SYSTEM_PROMPT },
+                ...filtered
+            ];
 
             const finalResponse = await streamCloudChat({
                 cloudConfig: this.cloudConfig,
