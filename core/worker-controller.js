@@ -37,7 +37,7 @@ class WorkerController {
 
     ensureLocalWorker() {
         if (!this.worker) {
-            this.worker = new Worker('workers/worker.js?v=7', { type: 'module' });
+            this.worker = new Worker('workers/worker.js?v=8', { type: 'module' });
             this.worker.onmessage = this.workerMessageHandler.bind(this);
             this.worker.onerror = (e) => {
                 console.error('WORKER ERROR:', e);
@@ -47,19 +47,25 @@ class WorkerController {
         return this.worker;
     }
 
-    initWorkers(safeLocalStorage) {
+    ensurePythonWorker() {
+        if (!this.pythonWorker) {
+            this.pythonWorker = new Worker('workers/python-worker.js?v=7');
+            // Track Pyodide readiness so the main thread can guard pip_install / python_reset
+            this.pythonWorker.addEventListener('message', (e) => {
+                if (e.data?.status === 'loading') this._pyodideState = 'loading';
+                else if (e.data?.status === 'ready') this._pyodideState = 'ready';
+                else if (e.data?.status === 'error' && !e.data?.execId) this._pyodideState = 'error';
+            });
+        }
+        return this.pythonWorker;
+    }
+
+    initWorkers(safeLocalStorage, { deferPython = false } = {}) {
         this.toolsWorker = new Worker('workers/tools-worker.js?v=6', { type: 'module' });
-        this.pythonWorker = new Worker('workers/python-worker.js?v=7');
 
         this.toolsWorker.onerror = (e) => {
             console.error('TOOLS-WORKER ERROR (this will cause all tool RPCs to time out):', e);
         };
-        // Track Pyodide readiness so the main thread can guard pip_install / python_reset
-        this.pythonWorker.addEventListener('message', (e) => {
-            if (e.data?.status === 'loading') this._pyodideState = 'loading';
-            else if (e.data?.status === 'ready') this._pyodideState = 'ready';
-            else if (e.data?.status === 'error' && !e.data?.execId) this._pyodideState = 'error';
-        });
 
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
 
@@ -67,7 +73,9 @@ class WorkerController {
             this.ensureLocalWorker().postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });
-        this.pythonWorker.postMessage({ type: 'init' });
+        if (!deferPython) {
+            this.ensurePythonWorker().postMessage({ type: 'init' });
+        }
     }
 
     markAborted(targetId, chatId = null) {

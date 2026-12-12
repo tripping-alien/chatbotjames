@@ -605,14 +605,21 @@ workerController.onToolCalls = (message, targetId, chatId) => {
 
 workerController.onAborted = (chatId, targetId, message) => {
     cancelStream(targetId);
+    const activeTarget = workerController.activeGenerations.get(chatId);
+    const isSuperseded = activeTarget != null && activeTarget !== targetId;
+
     if (chatId === chatManager.currentChatId) {
         if (!message || message.trim() === '') {
-            removeThinkingBubble(targetId);
+            if (!isSuperseded) {
+                removeThinkingBubble(targetId);
+            }
         } else {
-            updateLiveBubble(message, targetId, true); // force=true: bypass throttle so the final aborted content always renders
+            if (!isSuperseded) {
+                updateLiveBubble(message, targetId, true); // force=true: bypass throttle so the final aborted content always renders
+            }
             chatManager.chatHistory.push({ role: 'assistant', content: message });
 
-            if (window.gameController && window.gameController.activeGame) {
+            if (!isSuperseded && window.gameController && window.gameController.activeGame) {
                 import('../games/game-logic.js').then(({ extractAIMove }) => {
                     const aiMove = extractAIMove(message, window.gameController.activeGame);
                     if (aiMove) {
@@ -631,6 +638,9 @@ workerController.onAborted = (chatId, targetId, message) => {
             }
 
             chatManager.persistCurrentChat(() => gameController.getGameState());
+            if (!isSuperseded) {
+                renderChatLog();
+            }
         }
     } else if (chatId !== chatManager.currentChatId && message && message.trim() !== '') {
         const bgChat = chatManager.chatMap.get(chatId);
@@ -680,9 +690,6 @@ workerController.onAborted = (chatId, targetId, message) => {
                 import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
             }
         }
-    }
-    if (chatId === chatManager.currentChatId) {
-        renderChatLog();
     }
 };
 
@@ -765,7 +772,9 @@ function getMessagesWindow(messages) {
     // Use the active preset to pick the right history cap instead of the global
     // CONFIG.ui.maxHistory (which is a worst-case ceiling, not a per-model cap).
     // During chess or other active games, switch to the mobile/compact tier to conserve context.
-    const _activePreset = globalState.presets?.find(p => p.id === globalState.activePresetId);
+    const _activePreset = globalState.presets?.find(p => p.id === globalState.activePresetId)
+        || getSavedCustomPresets().find(p => p.id === globalState.activePresetId)
+        || null;
     const _isGame       = _isGameActive(messages);
     const _params       = typeof _activePreset?.params === 'number' ? _activePreset.params : 1;
     const _isLite       = String(_activePreset?.id || '').startsWith('lite-') || _params < 0.5;
@@ -824,15 +833,20 @@ function getMessagesWindow(messages) {
 
     // ── Build prefix (notes + datetime) ─────────────────────────────────────
     // Build this BEFORE the token-budget trim so we can account for its cost.
-    const now = new Date();
-    const dateTimeStr = now.toLocaleString(undefined, {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-        hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
-    });
-    let prefixParts = [`[Current date & time]\n${dateTimeStr}`];
-    if (chatManager.userNotes && chatManager.userNotes.length > 0) {
-        const notesText = chatManager.userNotes.map(n => `- ${n.text}`).join('\n');
-        prefixParts.unshift(`[System Memory: These are notes about the user that you have previously saved. Use them to answer questions.]\n${notesText}`);
+    // On 'lite' tier (<0.5B models on phone/CPU), omit verbose notes & locale date
+    // blocks so prefill stays ultra-fast (~50-token LITE_PROMPT) unless a game is active.
+    let prefixParts = [];
+    if (_tierKey !== 'lite') {
+        const now = new Date();
+        const dateTimeStr = now.toLocaleString(undefined, {
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+            hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
+        });
+        prefixParts.push(`[Current date & time]\n${dateTimeStr}`);
+        if (chatManager.userNotes && chatManager.userNotes.length > 0) {
+            const notesText = chatManager.userNotes.map(n => `- ${n.text}`).join('\n');
+            prefixParts.unshift(`[System Memory: These are notes about the user that you have previously saved. Use them to answer questions.]\n${notesText}`);
+        }
     }
 
     // ── Active game state in background context ─────────────────────────────
@@ -906,7 +920,7 @@ function getMessagesWindow(messages) {
 
     // Combine all prefix context (notes + datetime) into ONE system block
     // so the worker's own system prompt + these become exactly 2 system msgs max.
-    const prefix = [{ role: 'system', content: prefixContent, isBackground: true }];
+    const prefix = prefixContent ? [{ role: 'system', content: prefixContent, isBackground: true }] : [];
     return [...prefix, ...sanitized, ...background];
 }
 
@@ -1001,6 +1015,8 @@ function sendMessage(preExecutedMove = null) {
 
     const messagesForModel = getMessagesWindow(chatManager.chatHistory);
     const targetId = getNextTargetId();
+    removeThinkingBubble();
+    workerController.activeGenerations.set(chatManager.currentChatId, targetId);
     updateLiveBubble('...', targetId);
     // Scroll to bottom after adding user message + thinking bubble
     const _chatLog = document.getElementById('chatLog');
@@ -1021,12 +1037,24 @@ function handleStopGeneration() {
         _cannedGenActive = false;
         globalState.cannedGenId++;
 
+        // Mark trailing unanswered user message as intentionally stopped so page refresh
+        // doesn't falsely pop up the crash-recovery modal, and show its Regenerate button.
+        const lastMsg = chatManager.chatHistory[chatManager.chatHistory.length - 1];
+        if (lastMsg && lastMsg.role === 'user') {
+            lastMsg.abortedByUser = true;
+            chatManager.persistCurrentChat(() => gameController.getGameState());
+        }
+
         // Immediately remove any thinking bubble / typing animation
         removeThinkingBubble(currentTargetId);
 
         uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
         updateStatusLight('idle');
         uiManager.updateStatusText(globalState.isModelLoading ? 'LOADING MODEL…' : 'READY');
+
+        if (lastMsg && lastMsg.role === 'user') {
+            renderChatLog();
+        }
     }
 }
 
@@ -1358,7 +1386,8 @@ async function handleToolCalls(message, targetId, originChatId) {
                     if (chatManager.onNotesLoaded) chatManager.onNotesLoaded(updatedNotes);
                     toolResult = "Note saved silently.";
                 } else if (toolName === 'eval_python' || toolName === 'python') {
-                    if (!workerController.pythonWorker) {
+                    const pyWorker = workerController.ensurePythonWorker();
+                    if (!pyWorker) {
                         throw new Error('Python environment is not available on this platform.');
                     }
                     const pyCode = typeof params === 'string'
@@ -1380,7 +1409,7 @@ async function handleToolCalls(message, targetId, originChatId) {
                     }
                     const pyTimeout = workerController._pyodideState === 'ready' ? 60000 : 120000;
                     const pyResp = await workerController.callWorkerRPC(
-                        workerController.pythonWorker,
+                        pyWorker,
                         { type: 'run', code: pyCode, interruptBuffer },
                         pyTimeout,
                         abortSignal
@@ -1413,7 +1442,8 @@ async function handleToolCalls(message, targetId, originChatId) {
                     }
                 } else if (toolName === 'pip_install') {
                     // Install one or more packages into the live Pyodide session via micropip
-                    if (!workerController.pythonWorker) {
+                    const pyWorker = workerController.ensurePythonWorker();
+                    if (!pyWorker) {
                         throw new Error('Python environment is not available on this platform.');
                     }
                     if (workerController._pyodideState === 'error') {
@@ -1432,17 +1462,18 @@ async function handleToolCalls(message, targetId, originChatId) {
                         }
                     }
                     if (pkgs.length === 0) throw new Error('pip_install requires a packages parameter');
-                    await workerController.callWorkerRPC(workerController.pythonWorker, { type: 'install', packages: pkgs }, 120000, abortSignal);
+                    await workerController.callWorkerRPC(pyWorker, { type: 'install', packages: pkgs }, 120000, abortSignal);
                     toolResult = `Installed: ${pkgs.join(', ')}. You can now import them.`;
                 } else if (toolName === 'python_reset') {
                     // Wipe all user-defined variables / imports from the Pyodide namespace
-                    if (!workerController.pythonWorker) {
+                    const pyWorker = workerController.ensurePythonWorker();
+                    if (!pyWorker) {
                         throw new Error('Python environment is not available on this platform.');
                     }
                     if (workerController._pyodideState === 'error') {
                         throw new Error('Python environment failed to initialize. Reload the page to retry.');
                     }
-                    await workerController.callWorkerRPC(workerController.pythonWorker, { type: 'reset' }, 15000, abortSignal);
+                    await workerController.callWorkerRPC(pyWorker, { type: 'reset' }, 15000, abortSignal);
                     toolResult = 'Python environment reset. All variables and imports cleared.';
                 } else if (toolName === 'location') {
                     const toolsBridge = await import('../tools/tools-bridge.js');
@@ -1524,12 +1555,70 @@ async function handleToolCalls(message, targetId, originChatId) {
 }
 
 // ==========================================
-// RECOVERY LOGIC
+// REGENERATE & RECOVERY LOGIC
 // ==========================================
-function initRecovery() {
+let _recoveryCheckedOnce = false;
+
+function regenerateLastTurn() {
+    if (globalState.isModelLoading && !workerController.isCloudActive()) return;
+    if (globalState.isGeneratingUI) {
+        handleStopGeneration();
+    }
     if (!chatManager.chatHistory || chatManager.chatHistory.length === 0) return;
+
+    // Find the last user message in history
+    let lastUserIdx = -1;
+    for (let i = chatManager.chatHistory.length - 1; i >= 0; i--) {
+        if (chatManager.chatHistory[i]?.role === 'user') {
+            lastUserIdx = i;
+            break;
+        }
+    }
+    if (lastUserIdx === -1) return;
+
+    // Trim all assistant / tool-result / error messages produced after that user turn
+    chatManager.chatHistory = chatManager.chatHistory.slice(0, lastUserIdx + 1);
+    const lastUserMsg = chatManager.chatHistory[lastUserIdx];
+    delete lastUserMsg.abortedByUser;
+    chatManager.persistCurrentChat(() => gameController.getGameState());
+    renderChatLog();
+
+    // Check smallTalk match for plain non-attachment messages outside games
+    const rawUserText = String(lastUserMsg.displayContent || lastUserMsg.content || '');
+    const hasAttachments = String(lastUserMsg.content || '').includes('[Attached Files Content]:');
+    if (!hasAttachments && !gameController.activeGame) {
+        const processed = UserInputProcessor.process(rawUserText.trim());
+        const canned = smallTalk.match(processed);
+        if (canned) {
+            simulateCannedResponse(canned);
+            return;
+        }
+    }
+
+    uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
+    updateStatusLight('thinking');
+    uiManager.updateStatusText('THINKING...');
+
+    _chatToolDepths.set(chatManager.currentChatId, 0);
+    const targetId = getNextTargetId();
+    removeThinkingBubble();
+    workerController.activeGenerations.set(chatManager.currentChatId, targetId);
+    updateLiveBubble('...', targetId);
+    const _chatLog = document.getElementById('chatLog');
+    if (_chatLog) _chatLog.scrollTop = _chatLog.scrollHeight;
+    workerController.postQuery(getMessagesWindow(chatManager.chatHistory), targetId, chatManager.currentChatId);
+}
+
+window.regenerateLastTurn = regenerateLastTurn;
+
+function initRecovery() {
+    if (_recoveryCheckedOnce) return;
+    if (globalState.isGeneratingUI || workerController.activeGenerations.has(chatManager.currentChatId)) return;
+    if (!chatManager.chatHistory || chatManager.chatHistory.length === 0) return;
+    _recoveryCheckedOnce = true;
+
     const lastMsg = chatManager.chatHistory[chatManager.chatHistory.length - 1];
-    if (lastMsg.role !== 'user') return;
+    if (lastMsg.role !== 'user' || lastMsg.abortedByUser) return;
 
     const overlay = document.getElementById('recoveryOverlay');
     const modal = document.getElementById('recoveryModal');
@@ -1559,22 +1648,17 @@ function initRecovery() {
         modal.classList.remove('open');
     };
 
-    document.getElementById('recoveryNoBtn')?.addEventListener('click', closePopup, { once: true });
-    document.getElementById('recoveryClose')?.addEventListener('click', closePopup, { once: true });
-
-    document.getElementById('recoveryYesBtn')?.addEventListener('click', () => {
-        closePopup();
-        uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
-        updateStatusLight('thinking');
-        uiManager.updateStatusText('RESUMING...');
-
-        _chatToolDepths.set(chatManager.currentChatId, 0);
-        const targetId = getNextTargetId();
-        // Omit force=true so the bubble is created fresh (force=true bails if no existing bubble in DOM)
-        workerController.activeGenerations.set(chatManager.currentChatId, targetId);
-        updateLiveBubble('...', targetId);
-        workerController.postQuery(getMessagesWindow(chatManager.chatHistory), targetId, chatManager.currentChatId);
-    }, { once: true });
+    const noBtn = document.getElementById('recoveryNoBtn');
+    const closeBtn = document.getElementById('recoveryClose');
+    const yesBtn = document.getElementById('recoveryYesBtn');
+    if (noBtn) noBtn.onclick = closePopup;
+    if (closeBtn) closeBtn.onclick = closePopup;
+    if (yesBtn) {
+        yesBtn.onclick = () => {
+            closePopup();
+            regenerateLastTurn();
+        };
+    }
 }
 
 window.initRecovery = initRecovery;
@@ -1604,7 +1688,12 @@ window.uiManager = uiManager;
 })();
 
 function isMobileDevice() {
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const ua = navigator.userAgent;
+    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    const hasTouch = typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
+    const isMacTouch = /Macintosh|MacIntel|Mac OS X/i.test(ua) && hasTouch;
+    const isNarrowTouch = hasTouch && typeof window.screen?.width === 'number' && window.screen.width < 1024;
+    return isMobileUA || isMacTouch || isNarrowTouch;
 }
 /** True for Smart TVs, set-top boxes, and large living-room displays. */
 function isTVDevice() {
@@ -1733,7 +1822,7 @@ if (document.readyState === 'loading') {
             globalState.selectedPresetId = 'lite-smollm-135m-q4';
             globalState.activePresetId = 'lite-smollm-135m-q4';
         }
-        workerController.initWorkers(safeLocalStorage);
+        workerController.initWorkers(safeLocalStorage, { deferPython: isMobileDevice() || isTVDevice() });
         globalState.presets = MODEL_PRESETS;
         updateModelInfo({
             presets: MODEL_PRESETS,
@@ -1741,6 +1830,7 @@ if (document.readyState === 'loading') {
             selectedPresetId: globalState.selectedPresetId
         });
         if (workerController.isCloudActive()) {
+            workerController._recoveryInitDone = true;
             const label = `☁️ Cloud: ${_savedCloud.model}`;
             uiManager.updateActiveModelLabel(label);
             uiManager.updateStatusMeta(`Cloud API Ready (${_savedCloud.provider} · ${_savedCloud.model})`);
@@ -1828,6 +1918,7 @@ document.getElementById('sidebarOverlay')?.addEventListener('click', () => uiMan
 setupMessageRenderer({
     getChatHistory: () => chatManager.chatHistory,
     getIsGenerating: () => globalState.isGeneratingUI,
+    onRegenerateMsg: () => regenerateLastTurn(),
     onEditUserMsg: (historyIdx) => {
         if (historyIdx < 0 || historyIdx >= chatManager.chatHistory.length) return;
         const msg = chatManager.chatHistory[historyIdx];
@@ -1863,7 +1954,7 @@ setupModelPanel({
             if (currentTargetId) {
                 cancelStream(currentTargetId);
                 workerController.markAborted(currentTargetId, chatManager.currentChatId);
-                workerController.worker.postMessage({ type: 'abort', targetId: currentTargetId });
+                if (workerController.worker) workerController.worker.postMessage({ type: 'abort', targetId: currentTargetId });
                 removeThinkingBubble(currentTargetId);
             }
             for (const [cid, tid] of workerController.activeGenerations) {

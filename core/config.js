@@ -29,7 +29,7 @@ export const CONFIG = {
     //                 full ≈ complete tool catalogue + 40 examples).
     // maxHistory   : how many chat messages getMessagesWindow() may send.
     "tiers": {
-        "lite":    { "contextLimit": 2048, "genTokens": 512,  "sysPromptEst": 80,   "maxHistory": 6,  "temperature": 0.7, "repetitionPenalty": 1.18 },
+        "lite":    { "contextLimit": 2048, "genTokens": 256,  "sysPromptEst": 80,   "maxHistory": 6,  "temperature": 0.7, "repetitionPenalty": 1.18 },
         "compact": { "contextLimit": 4096, "genTokens": 1024, "sysPromptEst": 450,  "maxHistory": 14, "temperature": 0.6, "repetitionPenalty": 1.15 },
         "3b":      { "contextLimit": 8192, "genTokens": 1280, "sysPromptEst": 3100, "maxHistory": 16, "temperature": 0.6, "repetitionPenalty": 1.10 },
         "4b":      { "contextLimit": 8192, "genTokens": 1536, "sysPromptEst": 3100, "maxHistory": 20, "temperature": 0.6, "repetitionPenalty": 1.08 }

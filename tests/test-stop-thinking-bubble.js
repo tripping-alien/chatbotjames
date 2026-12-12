@@ -330,6 +330,18 @@ check('handleToolCalls checks workerController.isTargetAborted before posting fo
 const workerContent = fs.readFileSync(path.resolve('workers/worker.js'), 'utf8');
 check('worker.js checks isAborted after tokenizer and guards targetId on abort',
     /activeTargetId/.test(workerContent) && /tokenizer\(prompt\)[\s\S]{0,120}AbortGeneration/.test(workerContent));
+check('worker.js uses TextStreamer and InterruptableStoppingCriteria for Transformers.js v4 live streaming and instant Stop',
+    /new\s+TextStreamer\b/.test(workerContent) && /new\s+InterruptableStoppingCriteria\b/.test(workerContent) && /stoppingCriteria\.interrupt\(\)/.test(workerContent));
+check('message-renderer.js updateLiveBubble sweeps stale typing-indicator bubbles to prevent 2 thinking bubbles',
+    /export\s+function\s+updateLiveBubble[\s\S]*?querySelectorAll\(['"]\.typing-indicator['"]\)/.test(rendererContent));
+check('app.js sendMessage registers activeGenerations before updateLiveBubble',
+    /function\s+sendMessage[\s\S]*?activeGenerations\.set\([^)]+\)[\s\S]{0,120}updateLiveBubble\(['"]\.\.\.['"]/.test(appContent));
+check('app.js onAborted guards against superseded targetIds',
+    /workerController\.onAborted\s*=[\s\S]*?isSuperseded/.test(appContent));
+check('app.js defines unified regenerateLastTurn and avoids stacking recoveryYesBtn addEventListener',
+    /function\s+regenerateLastTurn\s*\(/.test(appContent) && !/recoveryYesBtn'\)\?\.addEventListener/.test(appContent));
+check('app.js defers Pyodide initialization on mobile/TV startup',
+    /deferPython:\s*isMobileDevice\(\)\s*\|\|\s*isTVDevice\(\)/.test(appContent));
 
 console.log(failed === 0 ? '\nALL STOP THINKING BUBBLE TESTS PASSED' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

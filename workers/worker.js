@@ -1,4 +1,4 @@
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { pipeline, env, TextStreamer, InterruptableStoppingCriteria, StoppingCriteriaList } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 import { CONFIG } from '../core/config.js';
 import { setupDownloadManager, clearModelFromCache } from './worker-downloader.js';
 import { getPromptTier, buildSystemPrompt, isGameActive } from './worker-prompt-tiers.js';
@@ -32,6 +32,9 @@ let lastSuccessfulPreset = getSmallestPreset();
 let deviceFlags = { isMobile: false, isTV: false }; // set on init, used to pick the prompt tier
 let isGenerating = false;
 let isAborted = false;
+const stoppingCriteria = new InterruptableStoppingCriteria();
+const stoppingCriteriaList = new StoppingCriteriaList();
+stoppingCriteriaList.push(stoppingCriteria);
 let _initLock = false;        // prevents concurrent init messages from racing
 let _pendingInitPreset = null; // stores the latest switch request while one is in-flight
 
@@ -277,6 +280,7 @@ self.onmessage = async (e) => {
         _unloadRequested = true;
         _pendingInitPreset = null;
         isAborted = true;
+        stoppingCriteria.interrupt();
         isGenerating = false;
         if (typeof self.abortDownloads === 'function') {
             self.abortDownloads();
@@ -293,6 +297,7 @@ self.onmessage = async (e) => {
     if (type === 'abort') {
         if (e.data.targetId == null || e.data.targetId === activeTargetId) {
             isAborted = true;
+            stoppingCriteria.interrupt();
         }
         if (e.data.abortDownloads && typeof self.abortDownloads === 'function') {
             self.abortDownloads();
@@ -319,6 +324,7 @@ self.onmessage = async (e) => {
             _initLock = true;
             _pendingInitPreset = null;
             isAborted = true;
+            stoppingCriteria.interrupt();
             isGenerating = false;
             try {
                 await new Promise((resolve) => setTimeout(resolve, 125));
@@ -378,6 +384,7 @@ self.onmessage = async (e) => {
 
         isGenerating = true;
         isAborted = false;
+        stoppingCriteria.reset();
         activeTargetId = targetId ?? null;
         let accumulatedResponse = '';
 
@@ -448,6 +455,25 @@ self.onmessage = async (e) => {
                 return;
             }
 
+            const streamer = new TextStreamer(chatbot.tokenizer, {
+                skip_prompt: true,
+                skip_special_tokens: true,
+                callback_function: (tokenText) => {
+                    if (isAborted) {
+                        stoppingCriteria.interrupt();
+                        return;
+                    }
+                    if (!tokenText) return;
+                    accumulatedResponse += tokenText;
+                    self.postMessage({
+                        status: 'streaming',
+                        message: accumulatedResponse,
+                        targetId,
+                        chatId
+                    });
+                }
+            });
+
             const output = await chatbot(prompt, {
                 max_new_tokens: maxTokens,
                 do_sample: true,
@@ -456,29 +482,8 @@ self.onmessage = async (e) => {
                 top_p: CONFIG.worker.topP,
                 repetition_penalty: repPenalty,
                 return_full_text: false,
-                callback_function: (beams) => {
-                    if (isAborted) throw new Error('AbortGeneration');
-
-                    const tokenIds = beams?.[0]?.output_token_ids;
-                    if (!tokenIds) return;
-
-                    const tokenData = tokenIds.data || tokenIds;
-                    if (tokenData.length > promptTokenCount) {
-                        const newTokenSlice = tokenData.subarray
-                            ? tokenData.subarray(promptTokenCount)
-                            : Array.prototype.slice.call(tokenData, promptTokenCount);
-                        const text = chatbot.tokenizer.decode(newTokenSlice, { skip_special_tokens: true });
-                        if (text.length > accumulatedResponse.length) {
-                            accumulatedResponse = text;
-                            self.postMessage({
-                                status: 'streaming',
-                                message: accumulatedResponse,
-                                targetId,
-                                chatId
-                            });
-                        }
-                    }
-                }
+                streamer,
+                stopping_criteria: stoppingCriteriaList
             });
 
             if (isAborted) {

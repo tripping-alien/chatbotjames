@@ -50,12 +50,14 @@ let _lastRenderTime = 0;
 let _getChatHistory = () => [];
 let _getIsGenerating = () => false;
 let _onEditUserMsg = null;
+let _onRegenerateMsg = null;
 let _onAppendMsg = null;
 
 export function setupMessageRenderer(options) {
     if (options.getChatHistory) _getChatHistory = options.getChatHistory;
     if (options.getIsGenerating) _getIsGenerating = options.getIsGenerating;
     if (options.onEditUserMsg) _onEditUserMsg = options.onEditUserMsg;
+    if (options.onRegenerateMsg) _onRegenerateMsg = options.onRegenerateMsg;
     if (options.onAppendMsg) _onAppendMsg = options.onAppendMsg;
 }
 
@@ -189,10 +191,38 @@ window.editUserMessage = function (historyIdx) {
     if (_onEditUserMsg) _onEditUserMsg(historyIdx);
 };
 
+window.regenerateMessage = function () {
+    if (_getIsGenerating()) return;
+    if (_onRegenerateMsg) _onRegenerateMsg();
+};
+
+function _makeRegenButton() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'regen-msg-btn';
+    btn.innerHTML = '🔄';
+    btn.title = 'Regenerate response';
+    btn.setAttribute('aria-label', 'Regenerate response');
+    btn.onclick = () => window.regenerateMessage();
+    return btn;
+}
+
 export function updateLiveBubble(text, targetId, force = false) {
     const chatLog = document.getElementById('chatLog');
     if (!chatLog) return;
-    let bubble = document.getElementById(`bubble-${targetId}`);
+    const expectedBubbleId = `bubble-${targetId}`;
+
+    // Strict DOM invariant: sweep any stale thinking/empty bubble belonging to a different targetId
+    // so two thinking indicators can NEVER appear simultaneously in #chatLog.
+    chatLog.querySelectorAll('.typing-indicator').forEach(ind => {
+        const hostBubble = ind.closest('.message-content');
+        if (!hostBubble || hostBubble.id !== expectedBubbleId) {
+            const wrap = ind.closest('.message-wrap') || ind.parentElement;
+            if (wrap) wrap.remove();
+        }
+    });
+
+    let bubble = document.getElementById(expectedBubbleId);
 
     if (!bubble) {
         // If this is the final forced render (force=true) but the bubble no longer exists in the
@@ -253,7 +283,11 @@ export function updateLiveBubble(text, targetId, force = false) {
         messageWrap.removeChild(bubble);
         container.appendChild(bubble);
 
-        // Add copy button
+        // Remove any previous regenerate buttons so only the newest final message carries it
+        chatLog.querySelectorAll('.regen-msg-btn').forEach(el => el.remove());
+
+        // Add regenerate + copy buttons
+        container.appendChild(_makeRegenButton());
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'copy-msg-btn';
@@ -434,7 +468,16 @@ export function createMessageElement(msg, historyIdx = -1, isLastAssistant = fal
         messageContent.style.color = '#dc2626';
         const raw = String(msg.content ?? '');
         messageContent.textContent = raw.startsWith('⚠️') ? raw : `⚠️ Error: ${raw}`;
-        messageWrap.appendChild(messageContent);
+        if (isLastAssistant) {
+            const container = document.createElement('div');
+            container.className = 'assistant-msg-container';
+            container.style.position = 'relative';
+            container.appendChild(messageContent);
+            container.appendChild(_makeRegenButton());
+            messageWrap.appendChild(container);
+        } else {
+            messageWrap.appendChild(messageContent);
+        }
         return messageWrap;
     }
     messageWrap.className = `message-wrap ${msg.role === 'user' ? 'user-msg' : 'assistant-msg'}`;
@@ -473,6 +516,9 @@ export function createMessageElement(msg, historyIdx = -1, isLastAssistant = fal
         container.className = 'assistant-msg-container';
         container.style.position = 'relative';
         container.appendChild(messageContent);
+        if (isLastAssistant) {
+            container.appendChild(_makeRegenButton());
+        }
         container.appendChild(copyBtn);
 
 
@@ -496,6 +542,9 @@ export function createMessageElement(msg, historyIdx = -1, isLastAssistant = fal
         const container = document.createElement('div');
         container.className = 'user-msg-container';
         container.style.position = 'relative';
+        if (isLastAssistant) {
+            container.appendChild(_makeRegenButton());
+        }
         container.appendChild(editBtn);
         container.appendChild(copyBtn);
         container.appendChild(messageContent);
@@ -526,13 +575,16 @@ export function renderChatLog(options = {}) {
         _attachSentinelObserver(chatLog, sentinel);
     }
 
-    // Find the index of the last assistant message so we can add the append button
+    // Find the index of the last actionable message (assistant, error, or trailing unanswered user turn)
+    // so we can attach the Regenerate button right where the user needs it.
     const sliced = displayHistory.slice(_renderOffset);
-    // Single-pass search for the last visible assistant message index.
-    const lastAssistantRelIdx = sliced.findLastIndex(
-        m => m.role === 'assistant' && !m.hidden && !m.isBackground
-    );
-    sliced.forEach((msg, i) => chatLog.appendChild(createMessageElement(msg, _renderOffset + i, i === lastAssistantRelIdx)));
+    const hasUserTurn = history.some(m => m && m.role === 'user');
+    const lastActionableRelIdx = hasUserTurn
+        ? sliced.findLastIndex(
+            m => (m.role === 'assistant' || m.role === 'error' || m.role === 'user') && !m.hidden && !m.isBackground
+        )
+        : -1;
+    sliced.forEach((msg, i) => chatLog.appendChild(createMessageElement(msg, _renderOffset + i, i === lastActionableRelIdx)));
 
     // Render active game board at the bottom of the chat log ONLY IF a game is currently active in this memory context
     if (window.gameController && window.gameController.activeGame) {

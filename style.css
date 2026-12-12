@@ -1836,10 +1836,10 @@ a:hover {
     }
 }
  
-.copy-msg-btn {
+.copy-msg-btn,
+.assistant-msg-container .regen-msg-btn {
     position: absolute;
     top: 8px;
-    right: 8px;
     background: rgba(255,255,255,0.1);
     border: none;
     color: inherit;
@@ -1847,13 +1847,52 @@ a:hover {
     padding: 4px;
     cursor: pointer;
     opacity: 0.5;
-    transition: opacity 0.2s;
+    transition: opacity 0.2s, background 0.2s;
     z-index: 5;
 }
- 
-.copy-msg-btn:hover {
-    opacity: 1;
-    background: rgba(255,255,255,0.2);
+
+.copy-msg-btn {
+    right: 8px;
+}
+
+.assistant-msg-container .regen-msg-btn {
+    right: 38px;
+}
+
+.user-msg-container .regen-msg-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+    cursor: pointer;
+    opacity: 0.75;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.2s, transform 0.2s, background 0.2s;
+    color: var(--text-secondary);
+}
+
+.copy-msg-btn:hover,
+.regen-msg-btn:hover {
+    opacity: 1 !important;
+    background: rgba(255,255,255,0.22);
+}
+
+[data-theme="light"] .copy-msg-btn,
+[data-theme="light"] .assistant-msg-container .regen-msg-btn,
+[data-theme="light"] .user-msg-container .regen-msg-btn,
+[data-theme="light"] .edit-msg-btn {
+    background: rgba(41, 35, 28, 0.08);
+    color: var(--text-secondary);
+}
+
+[data-theme="light"] .copy-msg-btn:hover,
+[data-theme="light"] .regen-msg-btn:hover,
+[data-theme="light"] .edit-msg-btn:hover {
+    background: rgba(41, 35, 28, 0.16);
+    color: var(--text-primary);
 }
  
 .console-font {
