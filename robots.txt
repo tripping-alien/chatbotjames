@@ -13,12 +13,9 @@ Allow: /manifest.json
 Allow: /assets/
 Allow: /sitemap.xml
 
-# Let bots crawl JS files to render the application correctly
-
-# Prevent indexing of model weight cache if exposed
+# Prevent indexing of model weight cache or internal browser test harnesses
 Disallow: /models/
-
-# Crawl-delay for polite crawling
-Crawl-delay: 2
+Disallow: /pages/tests.html
+Disallow: /pages/test-games.html
 
 Sitemap: https://chatbotjames.onrender.com/sitemap.xml

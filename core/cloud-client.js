@@ -66,14 +66,14 @@ export async function streamCloudChat({
     const format = cloudConfig.provider === 'anthropic' ? 'anthropic' : 'openai';
     const cleanMessages = sanitizeMessages(messages);
 
-    // Guard against hung cloud requests / stalled SSE streams (45s timeout)
+    // Guard against hung cloud requests / stalled SSE streams (3m timeout)
     const timeoutController = new AbortController();
     const onExternalAbort = () => timeoutController.abort();
     if (signal) {
         if (signal.aborted) timeoutController.abort();
         else signal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    const timeoutId = setTimeout(() => timeoutController.abort(), 60000);
+    const timeoutId = setTimeout(() => timeoutController.abort(), 180000);
     const reqSignal = timeoutController.signal;
 
     try {
@@ -134,7 +134,7 @@ export async function streamCloudChat({
         }, onChunk);
     } catch (err) {
         if (err?.name === 'AbortError' && !(signal && signal.aborted)) {
-            throw new Error('Cloud API request timed out after 60s. Please try again.');
+            throw new Error('Cloud API request timed out after 3 minutes. Please try again.');
         }
         throw err;
     } finally {
