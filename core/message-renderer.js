@@ -1,7 +1,25 @@
 import { CONFIG } from './config.js';
 import { marked } from 'https://esm.sh/marked@18.1.1';
 import DOMPurify from 'https://esm.sh/dompurify@3.2.4';
-import hljs from 'https://esm.sh/highlight.js@11.11.1';
+
+// Lazy-load highlight.js (~900 KB) only when a message actually contains a code block
+let _hljs = null;
+let _hljsPromise = null;
+function ensureHighlightJs() {
+    if (_hljs || _hljsPromise) return;
+    _hljsPromise = import('https://esm.sh/highlight.js@11.11.1')
+        .then((mod) => {
+            _hljs = mod?.default || mod;
+            // Retroactively highlight any code blocks rendered while hljs was loading
+            if (typeof document !== 'undefined' && _hljs?.highlightElement) {
+                document.querySelectorAll('#chatLog pre code[data-hljs-pending="1"]').forEach((el) => {
+                    el.removeAttribute('data-hljs-pending');
+                    try { _hljs.highlightElement(el); } catch (_) { }
+                });
+            }
+        })
+        .catch(() => { _hljsPromise = null; });
+}
 
 /**
  * Cross-browser clipboard write with a document.execCommand fallback.
@@ -35,8 +53,13 @@ marked.use({
         code(token, maybeLang) {
             const code = (typeof token === 'object' && token !== null) ? token.text : token;
             const lang = (typeof token === 'object' && token !== null) ? token.lang : maybeLang;
-            const language = (lang && hljs.getLanguage && hljs.getLanguage(lang)) ? lang : 'plaintext';
-            const highlighted = (hljs.highlight ? hljs.highlight(code, { language }).value : escapeHTML(code));
+            if (!_hljs) {
+                ensureHighlightJs();
+                const safeLang = escapeHTML(lang || 'plaintext');
+                return `<pre><code class="hljs language-${safeLang}" data-hljs-pending="1">${escapeHTML(code)}</code></pre>`;
+            }
+            const language = (lang && _hljs.getLanguage && _hljs.getLanguage(lang)) ? lang : 'plaintext';
+            const highlighted = (_hljs.highlight ? _hljs.highlight(code, { language }).value : escapeHTML(code));
             return `<pre><code class="hljs language-${escapeHTML(language)}">${highlighted}</code></pre>`;
         }
     }
@@ -155,11 +178,9 @@ export function formatAssistantMessage(text) {
     // ── Step 2: Apply markdown formatting ────────────────────────────────────
     let html = marked.parse(processedText, { async: false });
 
-    // ── Step 3: Sanitize the parsed HTML ─────────────────────────────────────
-    html = DOMPurify.sanitize(html);
-
-    // ── Step 4: Restore tool blocks & think blocks using function replacers ─
-    // (function replacer avoids $-pattern injection; final DOMPurify pass prevents post-sanitize bypass)
+    // ── Step 3: Restore tool blocks & think blocks using function replacers ─
+    // (function replacer avoids $-pattern injection; single final DOMPurify pass
+    //  sanitizes the complete output without double-parsing the DOM)
     toolBoxes.forEach((box, i) => {
         const token = `${TOOL_PLACEHOLDER}${i}_END`;
         html = html.replace(`<p>${token}</p>`, () => box).replace(token, () => box);
@@ -168,7 +189,7 @@ export function formatAssistantMessage(text) {
         const token = `${THINK_PLACEHOLDER}${i}_END`;
         html = html.replace(`<p>${token}</p>`, () => box).replace(token, () => box);
     });
-    html = DOMPurify.sanitize(html, { ADD_TAGS: ['details', 'summary'], ADD_ATTR: ['open'] });
+    html = DOMPurify.sanitize(html, { ADD_TAGS: ['details', 'summary'], ADD_ATTR: ['open', 'data-hljs-pending'] });
 
     return html;
 }

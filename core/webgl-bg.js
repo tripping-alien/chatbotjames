@@ -21,9 +21,9 @@ const initWebGLBackground = () => {
         }
     `;
 
-    // Cyberpunk perspective grid shader
+    // Cyberpunk perspective grid shader (mediump for 2x mobile GPU ALU throughput)
     const fragmentShaderSource = `
-        precision highp float;
+        precision mediump float;
         uniform vec2 u_resolution;
         uniform float u_time;
         uniform float u_light;
@@ -127,39 +127,64 @@ const initWebGLBackground = () => {
     const resolutionLoc = gl.getUniformLocation(program, 'u_resolution');
     const timeLoc = gl.getUniformLocation(program, 'u_time');
     const lightLoc = gl.getUniformLocation(program, 'u_light');
+    const _reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    let startTime = Date.now();
+    let _paused = false;
+    let _rafId = null;
+    let _lastFrameTs = 0;
+    const FRAME_INTERVAL_MS = 33; // ~30 FPS cap to preserve battery & WebGPU inference bandwidth
+
+    function drawFrame() {
+        const time = (Date.now() - startTime) / 1000.0;
+        gl.uniform1f(timeLoc, time);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
     const applyTheme = () => {
         const light = document.documentElement.getAttribute('data-theme') === 'light';
         gl.uniform1f(lightLoc, light ? 1.0 : 0.0);
+        if (_reducedMotion) drawFrame();
     };
     applyTheme();
     new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-    let startTime = Date.now();
-
     function resize() {
-        // Adjust for device pixel ratio
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = window.innerWidth * dpr;
-        canvas.height = window.innerHeight * dpr;
+        // Cap DPR at 1.0: a soft atmospheric background grid looks identical at 1x
+        // while cutting mobile GPU fragment workload by 9x–16x on 3x–4x screens.
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.uniform2f(resolutionLoc, canvas.width, canvas.height);
+        if (_reducedMotion) drawFrame();
     }
 
-    let _paused = false;
-    let _rafId = null;
-
-    function render() {
-        if (!_paused) {
-            const time = (Date.now() - startTime) / 1000.0;
-            gl.uniform1f(timeLoc, time);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
+    function render(ts) {
+        _rafId = null;
+        if (_paused || _reducedMotion) return;
+        if (!ts || ts - _lastFrameTs >= FRAME_INTERVAL_MS) {
+            _lastFrameTs = ts || performance.now();
+            drawFrame();
         }
         _rafId = requestAnimationFrame(render);
     }
 
-    // Pause rendering when the tab is hidden to free GPU
+    function setPaused(shouldPause) {
+        _paused = shouldPause;
+        if (_paused) {
+            if (_rafId !== null) {
+                cancelAnimationFrame(_rafId);
+                _rafId = null;
+            }
+        } else if (!_reducedMotion && _rafId === null) {
+            _lastFrameTs = 0;
+            _rafId = requestAnimationFrame(render);
+        }
+    }
+
+    // Cancel RAF completely when tab is hidden to avoid waking the main thread & GPU
     document.addEventListener('visibilitychange', () => {
-        _paused = document.hidden;
+        setPaused(document.hidden);
     });
 
     // Debounce resize to avoid hammering the GPU during window drags
@@ -170,7 +195,11 @@ const initWebGLBackground = () => {
     });
 
     resize();
-    _rafId = requestAnimationFrame(render);
+    if (_reducedMotion) {
+        drawFrame();
+    } else {
+        _rafId = requestAnimationFrame(render);
+    }
 };
 
 if (document.readyState === 'loading') {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.34';
+const CACHE_NAME = 'JAMES-v5.35';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -61,14 +61,7 @@ const NETWORK_FIRST = [
     '/assets/favicon.ico',
     '/assets/icon-192.png',
     '/assets/icon-512.png',
-    '/assets/apple-touch-icon.png',
-    '/assets/preview.png',
-    '/assets/preview-banner.jpg',
-    '/assets/james-logo.jpg',
-    '/assets/privacy-shield.jpg',
-    '/assets/docs-architecture.jpg',
-    '/assets/faq-orb.jpg',
-    '/assets/share-network.jpg'
+    '/assets/apple-touch-icon.png'
 ];
 
 // Install: pre-cache static assets and app files for offline compliance
@@ -137,7 +130,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     // CDN assets: cache-first
-    if (url.hostname.includes('jsdelivr.net') || url.hostname.includes('cdn.') || url.hostname.includes('esm.sh')) {
+    if (url.hostname.includes('jsdelivr.net') || url.hostname.includes('cdn.') || url.hostname.includes('cdnjs.') || url.hostname.includes('esm.sh')) {
         event.respondWith(
             caches.match(event.request, { ignoreSearch: true }).then(cached =>
                 cached ?? fetch(event.request).then(res => {
@@ -156,8 +149,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
         fetch(event.request)
             .then(res => {
-                if (event.request.mode === 'navigate') {
-                    // Update cache with the latest navigation response
+                if (res && res.ok && (event.request.mode === 'navigate' || (url.origin === self.location.origin && url.pathname.startsWith('/assets/')))) {
+                    // Cache navigations and same-origin /assets/* on demand
                     const clone = res.clone();
                     caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
                 }

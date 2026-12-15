@@ -189,10 +189,19 @@
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
 
-    <!-- Code Syntax Highlighting Theme -->
-    <link rel="stylesheet"
+    <!-- Preconnect to critical ESM/CDN origins for faster cold boot -->
+    <link rel="preconnect" href="https://esm.sh" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+
+    <!-- Code Syntax Highlighting Theme (non-render-blocking) -->
+    <link rel="preload"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css"
-        crossorigin="anonymous">
+        as="style" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link rel="stylesheet"
+            href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css"
+            crossorigin="anonymous">
+    </noscript>
 
     <!-- Global Functions -->
     <script>
@@ -716,7 +725,7 @@
     </div>
 
     <script src="./core/webgl-bg.js"></script>
-    <script type="module" src="./core/app.js?v=26"></script>
+    <script type="module" src="./core/app.js?v=27"></script>
 </body>
 
 </html>
