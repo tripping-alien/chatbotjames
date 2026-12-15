@@ -50,6 +50,9 @@ check('matches "beam me up scotty"', !!smallTalk.match('beam me up scotty'));
 check('matches "the answer is 42"', !!smallTalk.match('the answer is 42'));
 check('matches "knock knock"', !!smallTalk.match('knock knock'));
 check('matches "rock paper scissors"', !!smallTalk.match('rock paper scissors'));
+check('matches "use gemini"', !!smallTalk.match('use gemini'));
+check('matches "light mode"', !!smallTalk.match('light mode'));
+check('matches "james good morning please"', !!smallTalk.match('james good morning please'));
 
 // 8. Negative checks (should NOT match real questions / complex queries)
 check('does NOT match arbitrary question', smallTalk.match('What is the capital of Australia?') === null);

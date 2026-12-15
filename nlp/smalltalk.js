@@ -27,6 +27,30 @@ export class SmallTalkHandler {
         // ── Raw pattern definitions ────────────────────────────────────────────
         const rawPatterns = [
 
+            // ── Cloud BYOK / Own API Key ───────────────────────────────────────
+            {
+                triggers: [
+                    'byok', 'use cloud', 'cloud api', 'own api key', 'bring your own key',
+                    'use gemini', 'use openai', 'use claude', 'use openrouter',
+                    'how to use api key', 'where to put api key', 'add api key',
+                ],
+                responses: [
+                    "You can connect your own OpenAI, Google Gemini, Anthropic Claude, or OpenRouter API key anytime! Click the ⚙️ **Model Settings** icon in the top-right, switch to the **☁️ Own API Key** tab, enter your key, and click **Use Cloud API**. Your key stays strictly in your browser's `localStorage`.",
+                    "Want to use a cloud model? Open ⚙️ **Model Settings** → **☁️ Own API Key**, pick your provider (Gemini, OpenAI, Claude, OpenRouter, or custom), paste your key, and hit **Use Cloud API**. Local models are automatically unloaded while Cloud mode is active.",
+                ],
+            },
+
+            // ── Theme & Sound Controls ─────────────────────────────────────────
+            {
+                triggers: [
+                    'dark mode', 'light mode', 'change theme', 'switch theme', 'toggle theme',
+                    'mute sound', 'turn off sound', 'sound effects', 'disable sound',
+                ],
+                responses: [
+                    "You can toggle between Dark Mode and the Warm Parchment Light Mode using the ☀️/🌙 button in the top-right header, and mute or unmute retro terminal sound effects with the 🔊 button right next to it!",
+                ],
+            },
+
             // ── Donate / Support via PayPal ────────────────────────────────────
             {
                 triggers: [
@@ -1898,14 +1922,6 @@ export class SmallTalkHandler {
      * exceed `limit`. Returns Infinity when capped. Uses two-row DP for O(n²) time
      * but O(n) space — fast enough for short strings.
      */
-    _editDistance(a, b, limit = 1) {
-        const la = a.length, lb = b.length;
-        if (Math.abs(la - lb) > limit) return Infinity;
-        
-        const dist = levenshteinDistance(a, b);
-        return dist > limit ? Infinity : dist;
-    }
-
     // ── Word-boundary helper (used by trie walk) ───────────────────────────────
     /**
      * Returns true if the character at `pos` is a word boundary
@@ -1991,24 +2007,27 @@ export class SmallTalkHandler {
         }
 
         // ── Pass 2: Trie longest-prefix with word-boundary ──────────────────
-        // Walk the input once; keep the deepest end-of-word node.
+        // Walk the input once (also trying without leading "james "); keep deepest end-of-word node.
         // Complexity: O(L) where L = length of normalised input.
-        {
+        const trieCandidates = normalized.startsWith(j + ' ')
+            ? [normalized, normalized.slice(j.length + 1)]
+            : [normalized];
+        for (const cand of trieCandidates) {
             let node = this._trie;
             let bestIdx = null;
             let bestLen = 0;
-            for (let i = 0; i < normalized.length; i++) {
-                const ch = normalized[i];
+            for (let i = 0; i < cand.length; i++) {
+                const ch = cand[i];
                 if (!node.children.has(ch)) break;
                 node = node.children.get(ch);
                 // Record end-of-word only when followed by a boundary
-                if (node.patternIndex !== null && this._isBoundary(normalized, i + 1)) {
+                if (node.patternIndex !== null && this._isBoundary(cand, i + 1)) {
                     bestIdx = node.patternIndex;
                     bestLen = i + 1;
                 }
             }
             if (bestIdx !== null) {
-                const tail = normalized.slice(bestLen).trim();
+                const tail = cand.slice(bestLen).trim();
                 // Allow only genuine short conversational filler after a trigger ("please", "james", "ok", etc.),
                 // not real prompt tails like "name a color" or "test my code".
                 if (!tail || /^(?:please|pls|plz|james|bot|ai|bro|dude|man|mate|friend|thanks|thank you|thx|ok|okay|now)$/i.test(tail)) {
