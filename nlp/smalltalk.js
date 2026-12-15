@@ -22,6 +22,9 @@
 import { extraPatterns } from './smalltalk-extra.js';
 import { levenshteinDistance } from '../core/wasm-levenshtein.js';
 
+const EMOJI_RE = /[\p{Extended_Pictographic}]/u;
+const FILLER_TAIL_RE = /^(?:please|pls|plz|james|bot|ai|bro|dude|man|mate|friend|thanks|thank you|thx|ok|okay|now)$/i;
+
 export class SmallTalkHandler {
     constructor() {
         // ── Raw pattern definitions ────────────────────────────────────────────
@@ -1982,7 +1985,7 @@ export class SmallTalkHandler {
         if (!normalized) {
             // If the input normalizes to empty (only symbols/emojis/spaces)
             // check if it contains at least one pictographic emoji.
-            if (/[\p{Extended_Pictographic}]/u.test(input)) {
+            if (EMOJI_RE.test(input)) {
                 return this._pick(this._emojiPattern);
             }
             return null;
@@ -2030,7 +2033,7 @@ export class SmallTalkHandler {
                 const tail = cand.slice(bestLen).trim();
                 // Allow only genuine short conversational filler after a trigger ("please", "james", "ok", etc.),
                 // not real prompt tails like "name a color" or "test my code".
-                if (!tail || /^(?:please|pls|plz|james|bot|ai|bro|dude|man|mate|friend|thanks|thank you|thx|ok|okay|now)$/i.test(tail)) {
+                if (!tail || FILLER_TAIL_RE.test(tail)) {
                     return this._pick(this._patterns[bestIdx]);
                 }
             }
