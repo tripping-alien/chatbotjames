@@ -1,1 +1,1 @@
-export const BUILD_NUMBER = 1245;
+export const BUILD_NUMBER = 1246;
