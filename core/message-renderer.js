@@ -21,6 +21,43 @@ function ensureHighlightJs() {
         .catch(() => { _hljsPromise = null; });
 }
 
+// Lazy-load KaTeX only when a message actually contains LaTeX math ($...$, $$...$$, \(...\), \[...\])
+let _katex = null;
+let _katexPromise = null;
+function ensureKatex() {
+    if (_katex || _katexPromise) return;
+    _katexPromise = import('https://esm.sh/katex@0.16.11')
+        .then((mod) => {
+            _katex = mod?.default || mod;
+            if (typeof document !== 'undefined' && _katex?.renderToString) {
+                document.querySelectorAll('#chatLog [data-katex-pending="1"]').forEach((el) => {
+                    const tex = el.getAttribute('data-katex-tex') || '';
+                    const displayMode = el.getAttribute('data-katex-display') === '1';
+                    el.removeAttribute('data-katex-pending');
+                    try {
+                        el.innerHTML = _katex.renderToString(tex, { displayMode, throwOnError: false, trust: false });
+                    } catch (_) { }
+                });
+            }
+        })
+        .catch(() => { _katexPromise = null; });
+}
+
+function renderMathToken(tex, displayMode) {
+    const trimmed = String(tex ?? '').trim();
+    if (!trimmed) return '';
+    if (_katex?.renderToString) {
+        try {
+            const rendered = _katex.renderToString(trimmed, { displayMode, throwOnError: false, trust: false });
+            return displayMode ? `<div class="katex-display-wrap">${rendered}</div>` : rendered;
+        } catch (_) { }
+    }
+    ensureKatex();
+    const tag = displayMode ? 'div' : 'span';
+    const cls = displayMode ? 'katex-display-wrap' : 'katex-inline-wrap';
+    return `<${tag} class="${cls}" data-katex-pending="1" data-katex-display="${displayMode ? '1' : '0'}" data-katex-tex="${escapeHTML(trimmed)}">${escapeHTML(trimmed)}</${tag}>`;
+}
+
 /**
  * Cross-browser clipboard write with a document.execCommand fallback.
  * navigator.clipboard requires HTTPS + focus; execCommand works everywhere
@@ -175,12 +212,41 @@ export function formatAssistantMessage(text) {
         processedText = processedText.substring(0, unclosedThinkIdx) + `\n\n${THINK_PLACEHOLDER}${idx}_END\n\n`;
     }
 
+    // ── Step 1.75: Extract LaTeX math ($$...$$, \[...\], \(...\), $...$) outside code blocks ──
+    const mathBoxes = [];
+    const MATH_PLACEHOLDER = 'MATHBOX_PLACEHOLDER_XYZ_';
+    const codeSpans = [];
+    const CODE_SPAN_PLACEHOLDER = 'CODESPAN_PLACEHOLDER_XYZ_';
+
+    // Protect fenced & inline code so `$HOME` or `a_b` in code is never parsed as math
+    processedText = processedText.replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
+        const idx = codeSpans.push(m) - 1;
+        return `${CODE_SPAN_PLACEHOLDER}${idx}_END`;
+    });
+
+    // Display math: $$...$$ and \[...\]
+    processedText = processedText.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
+        const htmlMath = renderMathToken(a ?? b, true);
+        const idx = mathBoxes.push(htmlMath) - 1;
+        return `\n\n${MATH_PLACEHOLDER}${idx}_END\n\n`;
+    });
+
+    // Inline math: \(...\) and $...$ (avoid matching currency like $5 or $100)
+    processedText = processedText.replace(/\\\((.+?)\\\)|\$(?!\s)(?!\d+(?:[.,]\d+)?(?:\s|$|[.,;:!?)]))([^$\n]+?)(?<!\s)\$/g, (_, a, b) => {
+        const htmlMath = renderMathToken(a ?? b, false);
+        const idx = mathBoxes.push(htmlMath) - 1;
+        return `${MATH_PLACEHOLDER}${idx}_END`;
+    });
+
+    // Restore protected code spans before marked.parse()
+    codeSpans.forEach((span, i) => {
+        processedText = processedText.replace(`${CODE_SPAN_PLACEHOLDER}${i}_END`, () => span);
+    });
+
     // ── Step 2: Apply markdown formatting ────────────────────────────────────
     let html = marked.parse(processedText, { async: false });
 
-    // ── Step 3: Restore tool blocks & think blocks using function replacers ─
-    // (function replacer avoids $-pattern injection; single final DOMPurify pass
-    //  sanitizes the complete output without double-parsing the DOM)
+    // ── Step 3: Restore tool blocks, think blocks & math blocks ──────────────
     toolBoxes.forEach((box, i) => {
         const token = `${TOOL_PLACEHOLDER}${i}_END`;
         html = html.replace(`<p>${token}</p>`, () => box).replace(token, () => box);
@@ -189,7 +255,14 @@ export function formatAssistantMessage(text) {
         const token = `${THINK_PLACEHOLDER}${i}_END`;
         html = html.replace(`<p>${token}</p>`, () => box).replace(token, () => box);
     });
-    html = DOMPurify.sanitize(html, { ADD_TAGS: ['details', 'summary'], ADD_ATTR: ['open', 'data-hljs-pending'] });
+    mathBoxes.forEach((box, i) => {
+        const token = `${MATH_PLACEHOLDER}${i}_END`;
+        html = html.replace(`<p>${token}</p>`, () => box).replace(token, () => box);
+    });
+    html = DOMPurify.sanitize(html, {
+        ADD_TAGS: ['details', 'summary', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtext', 'mspace', 'mtable', 'mtr', 'mtd', 'annotation', 'svg', 'path', 'line'],
+        ADD_ATTR: ['open', 'data-hljs-pending', 'data-katex-pending', 'data-katex-display', 'data-katex-tex', 'aria-hidden', 'encoding', 'xmlns', 'viewBox', 'd', 'preserveAspectRatio']
+    });
 
     return html;
 }

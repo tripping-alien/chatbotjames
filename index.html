@@ -193,13 +193,19 @@
     <link rel="preconnect" href="https://esm.sh" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
-    <!-- Code Syntax Highlighting Theme (non-render-blocking) -->
+    <!-- Code Syntax Highlighting & KaTeX Math Themes (non-render-blocking) -->
     <link rel="preload"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css"
+        as="style" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload"
+        href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
         as="style" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
         <link rel="stylesheet"
             href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css"
+            crossorigin="anonymous">
+        <link rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
             crossorigin="anonymous">
     </noscript>
 
@@ -725,7 +731,7 @@
     </div>
 
     <script src="./core/webgl-bg.js"></script>
-    <script type="module" src="./core/app.js?v=27"></script>
+    <script type="module" src="./core/app.js?v=28"></script>
 </body>
 
 </html>
