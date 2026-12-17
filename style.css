@@ -144,6 +144,7 @@
 }
  
 :root {
+    color-scheme: dark;
     /* Color Palette */
     --bg-main: #060913;
     --sidebar-bg: #090e1c;
@@ -190,41 +191,44 @@
 }
 
 [data-theme="light"] {
-    /* Color Palette — Warm Parchment & Amber (Retro-Editorial, Zero Harsh White) */
-    --bg-main: #e6e0d4;
-    --sidebar-bg: #dcd5c7;
-    --panel-bg: #ece7dc;
+    color-scheme: light;
+    /* Color Palette — Grey, Red, Blue & Purple */
+    --bg-main: #e4e6eb;
+    --sidebar-bg: #d5d8e0;
+    --panel-bg: #edeff3;
 
     /* Accents & Gradients */
-    --primary-purple: #b45309;
-    --primary-purple-hover: #92400e;
-    --primary-blue: #0f766e;
-    --primary-green: #0f766e;
-    --danger-red: #b91c1c;
-    --accent-color: #b45309;
+    --primary-purple: #6d28d9;
+    --primary-purple-hover: #5b21b6;
+    --primary-blue: #1d4ed8;
+    --primary-green: #1d4ed8;
+    --danger-red: #dc2626;
+    --accent-color: #6d28d9;
 
-    --primary-gradient: linear-gradient(135deg, #b45309, #0f766e);
-    --primary-gradient-hover: linear-gradient(135deg, #92400e, #115e59);
-    --bg-gradient: radial-gradient(circle at top center, #ede8dd, var(--bg-main) 75%);
+    --primary-gradient: linear-gradient(135deg, #6d28d9, #1d4ed8);
+    --primary-gradient-hover: linear-gradient(135deg, #5b21b6, #1e40af);
+    --bg-gradient: radial-gradient(circle at 20% 0%, rgba(109, 40, 217, 0.08), transparent 45%),
+                   radial-gradient(circle at 85% 95%, rgba(220, 38, 38, 0.06), transparent 45%),
+                   linear-gradient(180deg, #eceef2 0%, #dfe2e8 100%);
 
     /* Borders & Bubbles */
-    --border: rgba(41, 35, 28, 0.16);
-    --border-light: rgba(41, 35, 28, 0.09);
-    --input-bg: #efeae0;
-    --assistant-bubble: #efeae0;
-    --user-bubble: rgba(180, 83, 9, 0.10);
+    --border: rgba(55, 65, 81, 0.24);
+    --border-light: rgba(55, 65, 81, 0.14);
+    --input-bg: #f1f2f6;
+    --assistant-bubble: #edeff3;
+    --user-bubble: rgba(109, 40, 217, 0.09);
 
     /* Typography */
-    --text-primary: #1f1c18;
-    --text-secondary: #575148;
-    --text-muted: #787166;
-    --disabled-gray: #cfc7b8;
+    --text-primary: #181920;
+    --text-secondary: #434756;
+    --text-muted: #585d6e;
+    --disabled-gray: #c5cad4;
 
     /* Legacy aliases */
-    --border-color: rgba(41, 35, 28, 0.16);
-    --text-color: #1f1c18;
-    --surface-color: #dcd5c7;
-    --bg-surface: #ece7dc;
+    --border-color: rgba(55, 65, 81, 0.24);
+    --text-color: #181920;
+    --surface-color: #d5d8e0;
+    --bg-surface: #edeff3;
 }
 
 [data-theme="light"] body {
@@ -233,45 +237,189 @@
 
 [data-theme="light"] #webgl-bg {
     display: block;
-    opacity: 0.55;
-    filter: sepia(0.35) saturate(0.75) brightness(0.96);
+    opacity: 0.65;
+    filter: none;
 }
 
 [data-theme="light"] .install-banner,
 [data-theme="light"] .model-panel {
-    background: #ece7dc;
-    border-color: rgba(41, 35, 28, 0.16);
-    box-shadow: 0 12px 32px rgba(41, 35, 28, 0.14);
+    background: #edeff3;
+    border-color: rgba(109, 40, 217, 0.25);
+    box-shadow: 0 12px 32px rgba(24, 25, 32, 0.16);
 }
 
 [data-theme="light"] .terminal-header,
 [data-theme="light"] .sidebar {
     background: var(--sidebar-bg);
-    border-color: rgba(41, 35, 28, 0.14);
+    border-color: rgba(55, 65, 81, 0.22);
+}
+
+[data-theme="light"] .new-thread-btn:hover {
+    background: rgba(109, 40, 217, 0.10);
+    border-color: var(--primary-purple);
+    box-shadow: 0 0 10px rgba(109, 40, 217, 0.16);
+}
+
+[data-theme="light"] .chat-item:hover {
+    background: rgba(109, 40, 217, 0.08);
+}
+
+[data-theme="light"] .chat-item.active {
+    background: rgba(29, 78, 216, 0.12);
+    color: var(--primary-blue);
+    border-left-color: var(--primary-blue);
+}
+
+[data-theme="light"] .version-tag {
+    border-color: var(--danger-red);
+    color: #b91c1c;
+    background: rgba(220, 38, 38, 0.08);
+    text-shadow: none;
+}
+
+[data-theme="light"] .donate-btn {
+    background: rgba(220, 38, 38, 0.10);
+    border-color: rgba(220, 38, 38, 0.32);
+    color: #b91c1c !important;
+}
+
+[data-theme="light"] .donate-btn:hover {
+    background: rgba(220, 38, 38, 0.18) !important;
+    border-color: rgba(220, 38, 38, 0.55) !important;
+    color: #991b1b !important;
+}
+
+[data-theme="light"] .progress-fill {
+    background: linear-gradient(90deg, #dc2626, #6d28d9, #1d4ed8);
 }
 
 [data-theme="light"] .chat-sentinel {
-    background: rgba(41, 35, 28, 0.05);
-    border-color: rgba(41, 35, 28, 0.16);
+    background: rgba(55, 65, 81, 0.07);
+    border-color: rgba(55, 65, 81, 0.22);
     color: var(--text-secondary);
 }
 
 [data-theme="light"] .message.assistant .msg-bubble,
-[data-theme="light"] .thinking-bubble {
-    background: #efeae0;
-    border-color: rgba(41, 35, 28, 0.14);
-    box-shadow: 0 2px 10px rgba(41, 35, 28, 0.06);
+[data-theme="light"] .assistant-msg .message-content,
+[data-theme="light"] .thinking-bubble,
+[data-theme="light"] #thinking-bubble {
+    background: #edeff3;
+    border-color: rgba(29, 78, 216, 0.24);
+    border-left-color: var(--primary-blue);
+    box-shadow: 0 2px 10px rgba(24, 25, 32, 0.07);
 }
 
-[data-theme="light"] .message.user .msg-bubble {
-    background: rgba(180, 83, 9, 0.11);
-    border-color: rgba(180, 83, 9, 0.28);
+[data-theme="light"] .message.user .msg-bubble,
+[data-theme="light"] .user-msg .message-content {
+    background: rgba(109, 40, 217, 0.09);
+    border-color: rgba(109, 40, 217, 0.30);
+    border-right-color: var(--primary-purple);
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .message-content :not(pre) > code {
+    background: rgba(109, 40, 217, 0.10);
+    color: #5b21b6;
 }
 
 [data-theme="light"] .input-container,
 [data-theme="light"] .input-wrapper {
-    background: #efeae0;
-    border-color: rgba(41, 35, 28, 0.18);
+    background: #f1f2f6;
+    border-color: rgba(55, 65, 81, 0.24);
+}
+
+[data-theme="light"] #sendBtn:not(.stop-btn):not(:disabled) {
+    background: var(--primary-purple);
+    color: #ffffff;
+}
+
+[data-theme="light"] #sendBtn:not(.stop-btn):hover:not(:disabled) {
+    background: var(--primary-purple-hover);
+}
+
+[data-theme="light"] .icon-btn:hover {
+    background: rgba(109, 40, 217, 0.10);
+}
+
+[data-theme="light"] .model-tab {
+    background: rgba(55, 65, 81, 0.06);
+}
+
+[data-theme="light"] .model-tab.active {
+    background: var(--primary-purple);
+    border-color: var(--primary-purple);
+    color: #ffffff;
+}
+
+[data-theme="light"] .filter-chip {
+    background: rgba(55, 65, 81, 0.06);
+}
+
+[data-theme="light"] .filter-chip.active {
+    background: rgba(29, 78, 216, 0.12);
+    border-color: rgba(29, 78, 216, 0.40);
+    color: var(--primary-blue);
+}
+
+[data-theme="light"] .preset-cached-badge,
+[data-theme="light"] .byok-privacy-note,
+[data-theme="light"] .tool-tag {
+    background: rgba(29, 78, 216, 0.10);
+    border-color: rgba(29, 78, 216, 0.28);
+    color: var(--primary-blue);
+}
+
+[data-theme="light"] .gpu-ok .gpu-status-badge {
+    color: var(--primary-blue);
+    background: rgba(29, 78, 216, 0.12);
+}
+
+[data-theme="light"] .gpu-none .gpu-status-badge {
+    color: #b91c1c;
+    background: rgba(220, 38, 38, 0.12);
+}
+
+[data-theme="light"] .form-field input,
+[data-theme="light"] .form-field select {
+    background: #ffffff;
+    border-color: rgba(55, 65, 81, 0.28);
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .secondary-panel-btn:hover,
+[data-theme="light"] .pill-mini-btn:hover {
+    color: var(--primary-purple);
+    border-color: var(--primary-purple);
+}
+
+[data-theme="light"] .panel-inline-msg {
+    background: rgba(109, 40, 217, 0.10);
+    color: #5b21b6;
+    border-color: rgba(109, 40, 217, 0.30);
+}
+
+[data-theme="light"] .welcome-box,
+[data-theme="light"] .welcome-box.hacker-theme {
+    background: #edeff3;
+    border-color: rgba(109, 40, 217, 0.28);
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .welcome-box-header {
+    color: var(--primary-purple);
+}
+
+[data-theme="light"] .welcome-box-body {
+    color: var(--text-secondary);
+}
+
+[data-theme="light"] .attachment-chip {
+    background: #d5d8e0;
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .attachment-chip button {
+    color: #b91c1c;
 }
  
 * {
@@ -1902,15 +2050,15 @@ a:hover {
 [data-theme="light"] .assistant-msg-container .regen-msg-btn,
 [data-theme="light"] .user-msg-container .regen-msg-btn,
 [data-theme="light"] .edit-msg-btn {
-    background: rgba(41, 35, 28, 0.08);
+    background: rgba(55, 65, 81, 0.10);
     color: var(--text-secondary);
 }
 
 [data-theme="light"] .copy-msg-btn:hover,
 [data-theme="light"] .regen-msg-btn:hover,
 [data-theme="light"] .edit-msg-btn:hover {
-    background: rgba(41, 35, 28, 0.16);
-    color: var(--text-primary);
+    background: rgba(109, 40, 217, 0.16);
+    color: var(--primary-purple);
 }
  
 .console-font {

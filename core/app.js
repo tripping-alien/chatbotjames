@@ -1778,16 +1778,34 @@ if (document.readyState === 'loading') {
             ? savedTheme
             : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
         document.documentElement.setAttribute('data-theme', activeTheme);
+        const _syncThemeColor = (t) => {
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', t === 'light' ? '#e4e6eb' : '#0d1117');
+        };
+        _syncThemeColor(activeTheme);
         const themeBtn = document.getElementById('themeToggleBtn');
+        const _syncThemeBtn = (t) => {
+            if (!themeBtn) return;
+            themeBtn.textContent = t === 'light' ? '🌙' : '☀️';
+            themeBtn.title = t === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+        };
+        if (window.matchMedia) {
+            window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
+                if (safeLocalStorage.getItem('james-theme')) return;
+                const next = e.matches ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', next);
+                _syncThemeColor(next);
+                _syncThemeBtn(next);
+            });
+        }
         if (themeBtn) {
-            themeBtn.textContent = activeTheme === 'light' ? '🌙' : '☀️';
-            themeBtn.title = activeTheme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            _syncThemeBtn(activeTheme);
             themeBtn.addEventListener('click', () => {
                 const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
                 document.documentElement.setAttribute('data-theme', next);
+                _syncThemeColor(next);
                 safeLocalStorage.setItem('james-theme', next);
-                themeBtn.textContent = next === 'light' ? '🌙' : '☀️';
-                themeBtn.title = next === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+                _syncThemeBtn(next);
             });
         }
 

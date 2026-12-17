@@ -65,10 +65,12 @@ const initWebGLBackground = () => {
             }
 
             if (u_light > 0.5) {
-                // Light theme: soft grey base with darker grey grid and subtle grain
+                // Light theme: soft cool-grey base with purple/blue/red tinted grid
                 float lum = dot(color, vec3(0.299, 0.587, 0.114));
                 float g = clamp(lum * 6.0, 0.0, 1.0);
-                vec3 light = mix(vec3(0.89, 0.91, 0.93), vec3(0.62, 0.66, 0.72), g);
+                vec3 gridAccent = mix(vec3(0.43, 0.25, 0.72), vec3(0.20, 0.36, 0.78), 0.5 + 0.5 * sin(uv.x * 2.5 + u_time * 0.4));
+                gridAccent = mix(gridAccent, vec3(0.76, 0.20, 0.24), clamp(0.35 - abs(y) * 0.9, 0.0, 0.35));
+                vec3 light = mix(vec3(0.89, 0.90, 0.92), gridAccent, g * 0.72);
                 color = light;
             }
             gl_FragColor = vec4(color, 1.0);
