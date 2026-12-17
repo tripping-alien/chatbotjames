@@ -213,9 +213,25 @@
                 gap: 1rem;
             }
         }
+
+        .skip-link {
+            position: fixed;
+            top: -100px;
+            left: 12px;
+            z-index: 9999;
+            padding: 8px 14px;
+            border-radius: 6px;
+            background: var(--primary-green, #00ffaa);
+            color: #0b0f19;
+            font-weight: 700;
+            font-size: 0.88rem;
+            text-decoration: none;
+        }
+        .skip-link:focus { top: 12px; }
     </style>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <nav>
         <a class="nav-brand" href="../index.html">JAMES</a>
         <div class="nav-links">
@@ -226,7 +242,7 @@
         </div>
     </nav>
 
-    <main class="share-container">
+    <main class="share-container" id="main-content" tabindex="-1">
         <div class="share-header">
             <h1>🚀 Spread the Word</h1>
             <p>Help keep JAMES AI alive and growing.</p>

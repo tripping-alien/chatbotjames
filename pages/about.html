@@ -166,9 +166,12 @@
         .page-footer a:hover { color: var(--primary-blue); }
         @media (max-width: 840px) { .author-section { grid-template-columns: 1fr; } }
         @media (max-width: 620px) { nav { flex-direction: column; align-items: flex-start; gap: 1rem; } }
+        .skip-link { position: fixed; top: -100px; left: 12px; z-index: 9999; padding: 8px 14px; border-radius: 6px; background: var(--primary-green, #00ffaa); color: #0b0f19; font-weight: 700; font-size: 0.88rem; text-decoration: none; }
+        .skip-link:focus { top: 12px; }
     </style>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="page-shell">
         <nav>
             <a class="nav-brand" href="../index.html">JAMES</a>
@@ -179,7 +182,7 @@
                 <a href="./faq.html">FAQ</a>
             </div>
         </nav>
-        <main class="page-content">
+        <main class="page-content" id="main-content" tabindex="-1">
             <section class="hero">
                 <span class="eyebrow">Project / About</span>
                 <h1 class="hero-title">About JAMES AI</h1>

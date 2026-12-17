@@ -2078,6 +2078,20 @@ document.getElementById('notesClearBtn')?.addEventListener('click', async () => 
     }
 });
 
+// ── Accessibility: Keep background inert while any modal is open ─────────────
+function _syncModalInert() {
+    const layout = document.querySelector('.main-layout');
+    if (!layout) return;
+    layout.inert = Boolean(document.querySelector('.model-panel.open'));
+}
+if (typeof MutationObserver !== 'undefined') {
+    const _modalObserver = new MutationObserver(_syncModalInert);
+    document.querySelectorAll('.model-panel').forEach((el) => {
+        _modalObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+    _syncModalInert();
+}
+
 // ── Accessibility: Escape closes any open modal panel ───────────────────────
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -2085,12 +2099,15 @@ document.addEventListener('keydown', (e) => {
         { panel: 'notesPanel', overlay: 'notesPanelOverlay' },
         { panel: 'modelPanel', overlay: 'modelPanelOverlay' },
         { panel: 'recoveryModal', overlay: 'recoveryOverlay' },
+        { panel: 'gpuWarningModal', overlay: 'gpuWarningOverlay' },
+        { panel: 'sharePanel', overlay: 'sharePanelOverlay' },
     ];
     for (const { panel, overlay } of panels) {
         const el = document.getElementById(panel);
         if (el?.classList.contains('open')) {
             el.classList.remove('open');
             document.getElementById(overlay)?.classList.remove('visible');
+            _syncModalInert();
             e.preventDefault();
             // Return focus to a sensible place
             document.getElementById('cmdInput')?.focus();
@@ -2105,9 +2122,22 @@ function _setupNotesPanel() {
     const overlay = document.getElementById('notesPanelOverlay');
     const closeBtn = document.getElementById('notesPanelClose');
     if (!btn || !panel) return;
+    let returnFocus = null;
 
-    const openPanel = () => { panel.classList.add('open'); overlay?.classList.add('visible'); };
-    const closePanel = () => { panel.classList.remove('open'); overlay?.classList.remove('visible'); };
+    const openPanel = () => {
+        returnFocus = document.activeElement;
+        panel.classList.add('open');
+        overlay?.classList.add('visible');
+        _syncModalInert();
+        requestAnimationFrame(() => closeBtn?.focus());
+    };
+    const closePanel = () => {
+        panel.classList.remove('open');
+        overlay?.classList.remove('visible');
+        _syncModalInert();
+        if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
+        returnFocus = null;
+    };
 
     btn.addEventListener('click', openPanel);
     overlay?.addEventListener('click', closePanel);
@@ -2163,15 +2193,23 @@ const shareClose = document.getElementById('sharePanelClose');
 const nativeShareBtn = document.getElementById('nativeShareBtn');
 const neverShareBtn = document.getElementById('neverShareBtn');
 
+let _shareReturnFocus = null;
+
 function closeShareModal() {
     if (shareOverlay) shareOverlay.classList.remove('visible');
     if (sharePanel) sharePanel.classList.remove('open');
+    _syncModalInert();
+    if (_shareReturnFocus && typeof _shareReturnFocus.focus === 'function') _shareReturnFocus.focus();
+    _shareReturnFocus = null;
 }
 
 shareBtn?.addEventListener('click', (e) => {
     e.preventDefault();
+    _shareReturnFocus = document.activeElement;
     if (shareOverlay) shareOverlay.classList.add('visible');
     if (sharePanel) sharePanel.classList.add('open');
+    _syncModalInert();
+    requestAnimationFrame(() => shareClose?.focus());
 });
 
 shareClose?.addEventListener('click', closeShareModal);
