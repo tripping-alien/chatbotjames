@@ -225,14 +225,14 @@ export function formatAssistantMessage(text) {
     });
 
     // Display math: $$...$$ and \[...\]
-    processedText = processedText.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
+    processedText = processedText.replace(/(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
         const htmlMath = renderMathToken(a ?? b, true);
         const idx = mathBoxes.push(htmlMath) - 1;
         return `\n\n${MATH_PLACEHOLDER}${idx}_END\n\n`;
     });
 
-    // Inline math: \(...\) and $...$ (avoid matching currency like $5 or $100)
-    processedText = processedText.replace(/\\\((.+?)\\\)|\$(?!\s)(?!\d+(?:[.,]\d+)?(?:\s|$|[.,;:!?)]))([^$\n]+?)(?<!\s)\$/g, (_, a, b) => {
+    // Inline math: \(...\) and $...$ (avoid matching currency like $5, $100, or $500-$1000, and escaped \$)
+    processedText = processedText.replace(/\\\((.+?)\\\)|(?<!\\)\$(?!\s)(?!\d+(?:[.,]\d+)?(?:\s|$|[.,;:!?)\-\/]))([^$\n]+?)(?<!\s)(?<!\\)\$(?![0-9])/g, (_, a, b) => {
         const htmlMath = renderMathToken(a ?? b, false);
         const idx = mathBoxes.push(htmlMath) - 1;
         return `${MATH_PLACEHOLDER}${idx}_END`;
