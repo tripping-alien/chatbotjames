@@ -404,7 +404,7 @@ function renderModelListOnly() {
     GROUPS.forEach(group => {
         const presets = allPresets.filter(p => {
             if (!group.filter(p)) return false;
-            const isCached = _cachedPresetIds.has(p.id) || _cachedRepoIds.has(p.model);
+            const isCached = _cachedPresetIds.has(p.id);
             if (_activeFilter === 'cached') return isCached;
             if (_activeFilter === 'gpu') return p.requires === 'gpu';
             if (_activeFilter === 'cpu') return p.requires === 'cpu';
@@ -422,7 +422,7 @@ function renderModelListOnly() {
             const effectiveActiveId = isCloudModeEnabled() ? null : _activePresetId;
             const isRunning = preset.id === effectiveActiveId;
             const isSelected = preset.id === _selectedPresetId;
-            const isCached = _cachedPresetIds.has(preset.id) || _cachedRepoIds.has(preset.model);
+            const isCached = _cachedPresetIds.has(preset.id);
 
             let pillClass = 'pill-cpu';
             let pillText = 'CPU';
@@ -486,6 +486,9 @@ function renderModelListOnly() {
             : 'No models match the selected filter.';
         list.appendChild(empty);
     }
+
+    const effectiveActiveId = isCloudModeEnabled() ? null : _activePresetId;
+    if (applyModelBtn) applyModelBtn.disabled = (!_selectedPresetId || _selectedPresetId === effectiveActiveId);
 }
 
 export function selectPreset(id) {

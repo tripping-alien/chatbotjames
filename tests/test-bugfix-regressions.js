@@ -1,0 +1,157 @@
+// Run with: node tests/test-bugfix-regressions.js
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {
+    doesWeightUrlMatchDtype,
+    extractCachedModelsFromUrls
+} from '../core/model-config-utils.js';
+import { MODEL_PRESETS } from '../workers/worker-presets.js';
+
+let passed = 0;
+let failed = 0;
+
+function check(name, fn) {
+    try {
+        fn();
+        console.log(`PASS: ${name}`);
+        passed++;
+    } catch (err) {
+        console.error(`FAIL: ${name} - ${err.message}`);
+        failed++;
+    }
+}
+
+const cssSrc = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const rendererSrc = fs.readFileSync(new URL('../core/message-renderer.js', import.meta.url), 'utf8');
+const appSrc = fs.readFileSync(new URL('../core/app.js', import.meta.url), 'utf8');
+const wcSrc = fs.readFileSync(new URL('../core/worker-controller.js', import.meta.url), 'utf8');
+const workerSrc = fs.readFileSync(new URL('../workers/worker.js', import.meta.url), 'utf8');
+const downloaderSrc = fs.readFileSync(new URL('../workers/worker-downloader.js', import.meta.url), 'utf8');
+
+console.log('--- Bug #1: Long Unbroken String Wrapping & Overflow Guards ---');
+
+check('style.css centers .chat-log with safe center to prevent left-edge clipping', () => {
+    assert(/\.chat-log\s*\{[^}]*align-items:\s*safe center/s.test(cssSrc));
+});
+
+check('style.css sets min-width: 0 on .message-wrap, .assistant-msg-container, .user-msg-container, and .message-content', () => {
+    assert(/\.message-wrap\s*\{[^}]*min-width:\s*0/s.test(cssSrc));
+    assert(/\.assistant-msg-container\s*\{[^}]*min-width:\s*0/s.test(cssSrc));
+    assert(/\.user-msg-container\s*\{[^}]*min-width:\s*0/s.test(cssSrc));
+    assert(/\.message-content\s*\{[^}]*min-width:\s*0/s.test(cssSrc));
+});
+
+check('style.css configures overflow-wrap: anywhere, break-word, and word-break: break-word on .message-content', () => {
+    const match = cssSrc.match(/^\.message-content\s*\{([^}]*)\}/m);
+    assert(match, '.message-content block missing');
+    const body = match[1];
+    assert(body.includes('overflow-wrap: break-word'));
+    assert(body.includes('overflow-wrap: anywhere'));
+    assert(body.includes('word-break: break-word'));
+});
+
+check('style.css keeps pre, table, and .katex-display-wrap scoped to max-width: 100% with overflow-x: auto', () => {
+    assert(/\.message-content pre\s*\{[^}]*max-width:\s*100%[^}]*overflow-x:\s*auto/s.test(cssSrc));
+    assert(/\.message-content table\s*\{[^}]*max-width:\s*100%[^}]*overflow-x:\s*auto/s.test(cssSrc));
+    assert(/\.message-content \.katex-display-wrap\s*\{[^}]*max-width:\s*100%[^}]*overflow-x:\s*auto/s.test(cssSrc));
+});
+
+check('message-renderer.js updateLiveBubble clears temporary pre-wrap before rendering formatted markdown', () => {
+    assert(/bubble\.style\.whiteSpace\s*=\s*['"]['"];\s*[\r\n]+\s*bubble\.innerHTML\s*=\s*formatAssistantMessage/.test(rendererSrc));
+});
+
+console.log('\n--- Bug #2: Multi-Conversation Guard & Global Thinking Status Sync ---');
+
+check('app.js defines hasAnyActiveGeneration and syncGlobalGenerationUI helpers', () => {
+    assert(/function\s+hasAnyActiveGeneration\s*\(/.test(appSrc));
+    assert(/function\s+syncGlobalGenerationUI\s*\(/.test(appSrc));
+});
+
+check('sendMessage, regenerateLastTurn, and newChatBtn block starting another conversation while generating', () => {
+    assert(/function\s+sendMessage\b[\s\S]{0,400}hasAnyActiveGeneration\(\)/.test(appSrc));
+    assert(/function\s+regenerateLastTurn\b[\s\S]{0,250}hasAnyActiveGeneration\(\)/.test(appSrc));
+    assert(/newChatBtn\.addEventListener\(['"]click['"][\s\S]{0,120}hasAnyActiveGeneration\(\)/.test(appSrc));
+});
+
+check('onWorkerStatus deletes finished chat BEFORE syncGlobalGenerationUI evaluates remaining active threads', () => {
+    const idxDelete = appSrc.indexOf('workerController.activeGenerations.delete(msgChatId);');
+    const idxSync = appSrc.indexOf('syncGlobalGenerationUI({ statusOverride });');
+    assert(idxDelete !== -1 && idxSync !== -1 && idxDelete < idxSync, 'delete must precede syncGlobalGenerationUI');
+});
+
+check('handleStopGeneration stops background active threads when clicked after switching threads', () => {
+    assert(/function\s+handleStopGeneration\b[\s\S]*?Array\.from\(workerController\.activeGenerations\.entries\(\)\)/.test(appSrc));
+});
+
+check('Functional multi-thread status check: status stays busy while thread B still thinks after thread A replies', () => {
+    const activeGenerations = new Map();
+    const abortedTargets = new Set();
+    let cannedActive = false;
+    const hasAnyActive = () => {
+        if (cannedActive) return true;
+        for (const tid of activeGenerations.values()) {
+            if (tid != null && !abortedTargets.has(tid)) return true;
+        }
+        return false;
+    };
+    activeGenerations.set(1, 101);
+    activeGenerations.set(2, 102);
+    assert.strictEqual(hasAnyActive(), true);
+    activeGenerations.delete(1); // Thread 1 finished
+    assert.strictEqual(hasAnyActive(), true, 'Thread 2 is still thinking so global state must not go idle');
+    activeGenerations.delete(2); // Thread 2 finished
+    assert.strictEqual(hasAnyActive(), false, 'Once all threads finish, global state becomes idle');
+});
+
+console.log('\n--- Bug #3: Downloaded Model Cache Matching & Switching Reliability ---');
+
+check('doesWeightUrlMatchDtype separates q4 vs q4f16 vs q8 weights accurately', () => {
+    const q4Url = 'https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/resolve/main/onnx/model_q4.onnx';
+    const q4f16Url = 'https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/resolve/main/onnx/model_q4f16.onnx_data';
+    const quantizedUrl = 'https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/onnx/model_quantized.onnx';
+    assert.strictEqual(doesWeightUrlMatchDtype(q4Url, 'q4'), true);
+    assert.strictEqual(doesWeightUrlMatchDtype(q4Url, 'q4f16'), false);
+    assert.strictEqual(doesWeightUrlMatchDtype(q4f16Url, 'q4f16'), true);
+    assert.strictEqual(doesWeightUrlMatchDtype(q4f16Url, 'q4'), false);
+    assert.strictEqual(doesWeightUrlMatchDtype(quantizedUrl, 'q8'), true);
+    assert.strictEqual(doesWeightUrlMatchDtype(quantizedUrl, 'q4'), false);
+});
+
+check('extractCachedModelsFromUrls does not falsely flag GPU q4f16 preset when only CPU q4 weights exist', () => {
+    const urls = [
+        'https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/resolve/main/onnx/model_q4.onnx',
+        'https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/resolve/main/config.json'
+    ];
+    const match = extractCachedModelsFromUrls(urls, MODEL_PRESETS);
+    assert.strictEqual(match.cachedPresetIds.has('cpu-qwen25-15b-q4'), true);
+    assert.strictEqual(match.cachedPresetIds.has('gpu-qwen25-15b-q4f16'), false);
+});
+
+check('worker.js disables redundant transformers-cache and awaits old session disposal before loading next model', () => {
+    assert(/env\.useBrowserCache\s*=\s*false/.test(workerSrc));
+    assert(/env\.backends\.onnx\.wasm\.proxy\s*=\s*false/.test(workerSrc));
+    const idxDispose = workerSrc.indexOf('await chatbot.dispose()');
+    const idxInit = workerSrc.indexOf('newChatbot = await initializeModel(');
+    assert(idxDispose !== -1 && idxInit !== -1 && idxDispose < idxInit, 'must dispose old model before initializing next');
+});
+
+check('worker.js only purges cache on actual corruption errors and rethrows AbortError in all init loops', () => {
+    assert(/function\s+isCorruptCacheError\s*\(/.test(workerSrc));
+    assert(/if\s*\(isCorruptCacheError\(err\)\)/.test(workerSrc));
+    const abortChecks = (workerSrc.match(/if\s*\(isAbortError\(/g) || []).length;
+    assert(abortChecks >= 5, `expected AbortError checks in all catch blocks, saw ${abortChecks}`);
+});
+
+check('worker-downloader.js falls back read-only to transformers-cache and supports dtype-scoped clearing', () => {
+    assert(downloaderSrc.includes("'transformers-cache'"));
+    assert(downloaderSrc.includes('doesWeightUrlMatchDtype'));
+});
+
+check('worker-controller.js provides recycleLocalWorker and app.js uses it with lastSuccessfulPreset fallback tracking', () => {
+    assert(/recycleLocalWorker\s*\(\)/.test(wcSrc));
+    assert(/recycleLocalWorker\(\)\.postMessage/.test(appSrc));
+    assert(/globalState\.lastSuccessfulPreset\s*=/.test(appSrc));
+});
+
+console.log(`\nResults: ${passed} passed, ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);

@@ -15,11 +15,13 @@ function _workerTierKey(params) {
 
 // --- CONFIGURATION ---
 env.allowLocalModels = false;
-env.useBrowserCache = true;
+// Weights are cached once in JAMES-model-cache-v3; disabling transformers-cache prevents 2x quota exhaustion and uncaught QuotaExceededError.
+env.useBrowserCache = false;
+env.useWasmCache = true;
 if (env.backends?.onnx?.wasm) {
+    env.backends.onnx.wasm.proxy = false;
     if (!self.crossOriginIsolated || isMobileDevice()) {
         env.backends.onnx.wasm.numThreads = 1;
-        env.backends.onnx.wasm.proxy = false;
     }
 }
 self.isMobile = isMobileDevice();
@@ -43,6 +45,21 @@ function normalizeError(err) {
     let msg = err?.message || String(err);
     msg = msg.replace(/https?:\/\/[^\s]+/g, '(url)');
     return msg;
+}
+
+function isAbortError(err) {
+    return err?.name === 'AbortError' || /download aborted/i.test(err?.message || '');
+}
+
+function isCorruptCacheError(err) {
+    const msg = (err?.message || String(err || '')).toLowerCase();
+    if (!msg) return false;
+    // Never delete downloaded weights due to OOM, GPU/WebGPU availability, aborts, or storage quota.
+    if (/out of memory|oom|memory|allocation|device.*lost|webgpu|adapter|shader|abort|quota|network|fetch|timeout|failed to fetch/i.test(msg)) {
+        return false;
+    }
+    return err?.name === 'SyntaxError'
+        || /json|unexpected token|unexpected end|protobuf|invalid wire|magic|corrupt|truncated|deserialize|invalid onnx|parse error/i.test(msg);
 }
 
 function reportWorkerError(err, targetId, chatId) {
@@ -69,7 +86,7 @@ async function initializeModel(provider, dtype, model) {
     });
 }
 
-async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null, lastPresetId = null, wasmCaps = null, forcePresetObj = null) {
+async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null, lastPresetId = null, wasmCaps = null, forcePresetObj = null, lastPresetObj = null) {
     const { hasGpu } = gpuInfo;
     const isConstrained = isMobile || isTV;
     const ramGB = getDeviceRamGB();
@@ -77,6 +94,13 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
     console.log(`?>,? Model init ?" GPU: ${hasGpu} | RAM: ${ramGB} GB | Device: ${deviceLabel} | Force: ${forcePresetId || lastPresetId || 'auto'}`);
 
     self.postMessage({ status: 'model-info', presets: MODEL_PRESETS, gpuInfo, ramGB, isMobile, isTV, wasmCaps });
+
+    const resolvedLastPreset = (lastPresetObj && lastPresetObj.model)
+        ? lastPresetObj
+        : (lastPresetId ? MODEL_PRESETS.find(p => p.id === lastPresetId) : null);
+    if (resolvedLastPreset) {
+        lastSuccessfulPreset = resolvedLastPreset;
+    }
 
     let lastError = null;
 
@@ -87,9 +111,15 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
         if (!targetPreset) throw new Error(`Unknown preset id: ${forcePresetId}`);
         self.postMessage({ status: 'warm-start', preset: targetPreset });
 
-        // Keep reference to previous active chatbot and last successful load
-        const previousChatbot = chatbot;
-        const previousPreset = activePreset || lastSuccessfulPreset || getSmallestPreset();
+        // Keep reference to last successful preset for fallback, but dispose the old session
+        // BEFORE loading the next model so two LLMs do not occupy WebGPU/WASM memory at once.
+        const previousPreset = activePreset || resolvedLastPreset || lastSuccessfulPreset || getSmallestPreset();
+        if (chatbot) {
+            try { await chatbot.dispose(); } catch (_) {}
+            chatbot = null;
+            activePreset = null;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
 
         let newChatbot = null;
         try {
@@ -97,16 +127,11 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
 
             if (_unloadRequested) {
                 if (newChatbot) { try { await newChatbot.dispose(); } catch (_) {} }
-                if (previousChatbot && previousChatbot !== newChatbot) { try { await previousChatbot.dispose(); } catch (_) {} }
                 chatbot = null;
                 activePreset = null;
                 return;
             }
 
-            // Successfully loaded (not merely downloaded)!
-            if (previousChatbot && previousChatbot !== newChatbot) {
-                try { previousChatbot.dispose(); } catch (_) {}
-            }
             chatbot = newChatbot;
             activePreset = targetPreset;
             lastSuccessfulPreset = targetPreset; // Remember the new successfully loaded model
@@ -117,13 +142,15 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
                 if (newChatbot) { try { await newChatbot.dispose(); } catch (_) {} }
                 return;
             }
-            if (err?.name === 'AbortError' || /download aborted/i.test(err?.message || '')) {
+            if (isAbortError(err)) {
                 throw err;
             }
             console.warn(`[worker] Prioritized model ${forcePresetId} failed to load:`, err);
-            clearModelFromCache(targetPreset.model);
+            if (isCorruptCacheError(err)) {
+                await clearModelFromCache(targetPreset.model, targetPreset.dtype);
+            }
             if (newChatbot) {
-                try { newChatbot.dispose(); } catch (_) {}
+                try { await newChatbot.dispose(); } catch (_) {}
             }
 
             // Next loading failed: remember and fall back to the last successful load (smallest one by default)
@@ -139,28 +166,10 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
                 error: normalizeError(err)
             });
 
-            // If the previous chatbot is still in memory and matches the fallback preset, reuse it immediately
-            if (previousChatbot && previousPreset && previousPreset.id === fallbackPreset.id) {
-                chatbot = previousChatbot;
-                activePreset = fallbackPreset;
-                self.postMessage({
-                    status: 'done',
-                    presetId: fallbackPreset.id,
-                    preset: fallbackPreset,
-                    backend: fallbackPreset.backend,
-                    dtype: fallbackPreset.dtype,
-                    model: fallbackPreset.model,
-                    isMobile,
-                    isTV,
-                    isFallback: true
-                });
-                return;
-            }
-
-            // Otherwise, re-initialize the last successful load
+            // Re-initialize the last successful load from cache
             try {
                 if (chatbot) {
-                    try { chatbot.dispose(); } catch (_) {}
+                    try { await chatbot.dispose(); } catch (_) {}
                     chatbot = null;
                 }
                 self.postMessage({ status: 'warm-start', preset: fallbackPreset });
@@ -180,6 +189,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
                 });
                 return;
             } catch (fallbackErr) {
+                if (isAbortError(fallbackErr)) throw fallbackErr;
                 console.error('[worker] Fallback to last successful load failed:', fallbackErr);
                 lastError = fallbackErr;
             }
@@ -206,6 +216,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
                     });
                     return;
                 } catch (smallestErr) {
+                    if (isAbortError(smallestErr)) throw smallestErr;
                     console.error('[worker] Fallback to smallest preset failed:', smallestErr);
                     lastError = smallestErr;
                 }
@@ -214,26 +225,27 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
         }
     }
 
-    if (lastPresetId) {
-        const last = MODEL_PRESETS.find(p => p.id === lastPresetId);
-        if (last) {
-            self.postMessage({ status: 'warm-start', preset: last });
-            if (chatbot) {
-                try { chatbot.dispose(); } catch (_) {}
-                chatbot = null;
+    if (resolvedLastPreset) {
+        const last = resolvedLastPreset;
+        self.postMessage({ status: 'warm-start', preset: last });
+        if (chatbot) {
+            try { await chatbot.dispose(); } catch (_) {}
+            chatbot = null;
+        }
+        try {
+            chatbot = await initializeModel(last.backend, last.dtype, last.model);
+            activePreset = last;
+            lastSuccessfulPreset = last; // Set as last successfully loaded
+            self.postMessage({ status: 'done', presetId: last.id, preset: last, backend: last.backend, dtype: last.dtype, model: last.model, isMobile, isTV });
+            return;
+        } catch (err) {
+            if (isAbortError(err)) throw err;
+            console.warn('[worker] Last preset failed to initialize on reload, falling back:', err);
+            self.postMessage({ status: 'clear-last-preset' });
+            if (isCorruptCacheError(err)) {
+                await clearModelFromCache(last.model, last.dtype);
             }
-            try {
-                chatbot = await initializeModel(last.backend, last.dtype, last.model);
-                activePreset = last;
-                lastSuccessfulPreset = last; // Set as last successfully loaded
-                self.postMessage({ status: 'done', presetId: last.id, preset: last, backend: last.backend, dtype: last.dtype, model: last.model, isMobile, isTV });
-                return;
-            } catch (err) {
-                console.warn('[worker] Last preset failed to initialize on reload, clearing cache and falling back:', err);
-                self.postMessage({ status: 'clear-last-preset' });
-                clearModelFromCache(last.model);
-                lastError = err;
-            }
+            lastError = err;
         }
     }
 
@@ -243,7 +255,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
         try {
             self.postMessage({ status: 'warm-start', preset: preset });
             if (chatbot) {
-                try { chatbot.dispose(); } catch (_) {}
+                try { await chatbot.dispose(); } catch (_) {}
                 chatbot = null;
             }
             chatbot = await initializeModel(preset.backend, preset.dtype, preset.model);
@@ -252,6 +264,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
             self.postMessage({ status: 'done', presetId: preset.id, preset, backend: preset.backend, dtype: preset.dtype, model: preset.model, isMobile, isTV });
             return;
         } catch (err) {
+            if (isAbortError(err)) throw err;
             lastError = err;
         }
     }
@@ -309,10 +322,17 @@ self.onmessage = async (e) => {
         _unloadRequested = false;
         const requestedPresetId = e.data.forcePresetId || null;
         const requestedPresetObj = e.data.forcePresetObj || null;
+        const requestedLastPresetId = e.data.lastPresetId || null;
+        const requestedLastPresetObj = e.data.lastPresetObj || null;
         // If an init is already in-flight, abort its downloads immediately and
         // queue the new preset — it will run as soon as the current init unwinds.
         if (_initLock) {
-            _pendingInitPreset = { presetId: requestedPresetId, presetObj: requestedPresetObj };
+            _pendingInitPreset = {
+                presetId: requestedPresetId,
+                presetObj: requestedPresetObj,
+                lastPresetId: requestedLastPresetId,
+                lastPresetObj: requestedLastPresetObj
+            };
             // Cancel any in-flight chunk fetches so we don't waste bandwidth
             // downloading a model the user just switched away from.
             if (typeof self.abortDownloads === 'function') self.abortDownloads();
@@ -320,7 +340,7 @@ self.onmessage = async (e) => {
             return;
         }
 
-        async function runInit(presetId, presetObj) {
+        async function runInit(presetId, presetObj, fallbackId, fallbackObj) {
             _initLock = true;
             _pendingInitPreset = null;
             isAborted = true;
@@ -333,18 +353,19 @@ self.onmessage = async (e) => {
                 const tv = isTVDevice();
                 deviceFlags = { isMobile: mobile, isTV: tv, isIntegrated: !!gpuInfo?.isIntegrated };
                 self.isMobile = mobile;
-                if (mobile || !self.crossOriginIsolated) {
-                    if (env.backends?.onnx?.wasm) {
+                if (env.backends?.onnx?.wasm) {
+                    env.backends.onnx.wasm.proxy = false;
+                    if (mobile || !self.crossOriginIsolated) {
                         env.backends.onnx.wasm.numThreads = 1;
-                        env.backends.onnx.wasm.proxy = false;
                     }
                 }
                 await tryInitializeModels(
                     gpuInfo, mobile, tv,
                     presetId,
-                    presetId ? null : (e.data.lastPresetId || null),
+                    fallbackId,
                     wasmCaps,
-                    presetObj
+                    presetObj,
+                    fallbackObj
                 );
                 if (_unloadRequested) {
                     if (chatbot) {
@@ -363,12 +384,12 @@ self.onmessage = async (e) => {
                 // If a new switch arrived while we were loading, run it now.
                 if (_pendingInitPreset !== null) {
                     const next = _pendingInitPreset;
-                    runInit(next.presetId, next.presetObj);
+                    runInit(next.presetId, next.presetObj, next.lastPresetId, next.lastPresetObj);
                 }
             }
         }
 
-        runInit(requestedPresetId, requestedPresetObj);
+        runInit(requestedPresetId, requestedPresetObj, requestedLastPresetId, requestedLastPresetObj);
         return;
     }
 

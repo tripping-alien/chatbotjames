@@ -1,12 +1,16 @@
 import { CONFIG } from '../core/config.js';
+import { doesWeightUrlMatchDtype } from '../core/model-config-utils.js';
 
-export async function clearModelFromCache(modelIdOrUrl) {
+export async function clearModelFromCache(modelIdOrUrl, dtype = null) {
     if (typeof caches === 'undefined' || !modelIdOrUrl) return;
     try {
         const cache = await caches.open('JAMES-model-cache-v3');
         const keys = await cache.keys();
         for (const req of keys) {
-            if (req.url.includes(modelIdOrUrl)) {
+            const matches = dtype
+                ? (req.url.includes(modelIdOrUrl) && doesWeightUrlMatchDtype(req.url, dtype))
+                : req.url.includes(modelIdOrUrl);
+            if (matches) {
                 console.log(`[downloader] Purging corrupt/failed cached file: ${req.url}`);
                 await cache.delete(req);
             }
@@ -63,7 +67,16 @@ export function setupDownloadManager(env, selfRef) {
         if (typeof caches === 'undefined') return null;
         try {
             const cache = await caches.open(DOWNLOAD_CACHE);
-            return await cache.match(getCacheRequest(url), { ignoreSearch: true, ignoreVary: true, ignoreMethod: true });
+            const hit = await cache.match(getCacheRequest(url), { ignoreSearch: true, ignoreVary: true, ignoreMethod: true });
+            if (hit) return hit;
+            // Read-only fallback for models cached earlier in transformers-cache
+            if (typeof caches.has === 'function' ? await caches.has('transformers-cache') : true) {
+                const legacyCache = await caches.open('transformers-cache');
+                const legacyHit = await legacyCache.match(url, { ignoreSearch: true, ignoreVary: true, ignoreMethod: true })
+                    || await legacyCache.match(getCacheRequest(url), { ignoreSearch: true, ignoreVary: true, ignoreMethod: true });
+                if (legacyHit) return legacyHit;
+            }
+            return null;
         } catch (e) {
             console.warn(`[downloader] Cache match failed for ${url}:`, e);
             return null;

@@ -343,6 +343,7 @@ export function updateLiveBubble(text, targetId, force = false) {
     }
 
     if (text === '...') {
+        bubble.style.whiteSpace = '';
         bubble.innerHTML =
             '<div class="typing-indicator google-typing-indicator" aria-label="Thinking" role="status">' +
             '<div class="google-dots thinking-sandclock" aria-hidden="true">' +
@@ -362,6 +363,7 @@ export function updateLiveBubble(text, targetId, force = false) {
     }
     _lastRenderTime = now;
 
+    bubble.style.whiteSpace = '';
     bubble.innerHTML = formatAssistantMessage(text);
 
     // On the final render (force=true), promote the bare bubble into the full

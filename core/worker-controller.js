@@ -37,7 +37,7 @@ class WorkerController {
 
     ensureLocalWorker() {
         if (!this.worker) {
-            this.worker = new Worker('workers/worker.js?v=8', { type: 'module' });
+            this.worker = new Worker('workers/worker.js?v=9', { type: 'module' });
             this.worker.onmessage = this.workerMessageHandler.bind(this);
             this.worker.onerror = (e) => {
                 console.error('WORKER ERROR:', e);
@@ -60,7 +60,7 @@ class WorkerController {
         return this.pythonWorker;
     }
 
-    initWorkers(safeLocalStorage, { deferPython = false } = {}) {
+    initWorkers(safeLocalStorage, { deferPython = false, lastPresetObj = null } = {}) {
         this.toolsWorker = new Worker('workers/tools-worker.js?v=6', { type: 'module' });
 
         this.toolsWorker.onerror = (e) => {
@@ -70,7 +70,7 @@ class WorkerController {
         const _lastPreset = safeLocalStorage ? safeLocalStorage.getItem('james-last-preset-id') : null;
 
         if (!this.isCloudActive()) {
-            this.ensureLocalWorker().postMessage({ type: 'init', lastPresetId: _lastPreset || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+            this.ensureLocalWorker().postMessage({ type: 'init', lastPresetId: _lastPreset || null, lastPresetObj: lastPresetObj || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });
         if (!deferPython) {
@@ -135,6 +135,15 @@ class WorkerController {
             try { this.worker.terminate(); } catch (_) {}
             this.worker = null;
         }
+    }
+
+    /**
+     * Terminate and recreate the local AI worker so WASM linear memory and
+     * WebGPU buffers from the previous model are completely reclaimed before loading.
+     */
+    recycleLocalWorker() {
+        this.unloadLocalModel();
+        return this.ensureLocalWorker();
     }
 
     isCloudActive() {

@@ -659,11 +659,16 @@ a:hover {
     transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
 }
  
-.new-thread-btn:hover {
+.new-thread-btn:hover:not(:disabled) {
     background: rgba(0, 243, 255, 0.1);
     border-color: var(--primary-purple);
     box-shadow: 0 0 10px rgba(0, 243, 255, 0.2);
     transform: translateY(-1px);
+}
+
+.new-thread-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
  
 .chat-list {
@@ -985,7 +990,8 @@ a:hover {
     display: flex;
     flex-direction: column;
     align-items: center;
-    /* Centers the inner message wraps */
+    align-items: safe center;
+    /* Centers the inner message wraps without clipping the start edge */
     gap: 24px;
     scroll-behavior: smooth;
 }
@@ -993,6 +999,7 @@ a:hover {
 .message-wrap {
     width: 100%;
     max-width: var(--chat-max-width);
+    min-width: 0;
     display: flex;
     flex-direction: column;
 }
@@ -1004,9 +1011,24 @@ a:hover {
 .assistant-msg {
     align-items: flex-start;
 }
+
+/* Keep the wrapper constrained so long unbreakable tokens cannot widen the message column */
+.assistant-msg-container {
+    position: relative;
+    max-width: 85%;
+    min-width: 0;
+}
+
+.assistant-msg-container > .message-content {
+    max-width: 100%;
+}
  
 .message-content {
     max-width: 85%;
+    min-width: 0;
+    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     padding: 14px 20px;
     border-radius: var(--radius-lg);
     line-height: 1.6;
@@ -1053,6 +1075,8 @@ a:hover {
     align-items: center;
     gap: 8px;
     justify-content: flex-end;
+    max-width: 100%;
+    min-width: 0;
 }
  
 .edit-msg-btn {
@@ -1082,11 +1106,26 @@ a:hover {
 }
  
 /* Markdown styling inside messages */
+.message-content p,
+.message-content li,
+.message-content blockquote,
+.message-content a,
+.message-content summary,
+.message-content .think-box,
+.message-content .tool-usage-box,
+.message-content :not(pre) > code {
+    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-width: 100%;
+}
+
 .message-content pre {
     background: #09090b;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 16px;
+    max-width: 100%;
     overflow-x: auto;
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     font-size: 0.85rem;
@@ -1100,6 +1139,29 @@ a:hover {
     border-radius: 4px;
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     font-size: 0.85em;
+}
+
+.message-content pre code {
+    background: transparent;
+    padding: 0;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.message-content .katex-display-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.message-content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
  
 .message-content p {
@@ -1963,8 +2025,12 @@ a:hover {
         display: block;
     }
  
+    .assistant-msg-container,
     .message-content {
         max-width: 92%;
+    }
+    .assistant-msg-container > .message-content {
+        max-width: 100%;
     }
  
     .input-wrapper {
@@ -2753,6 +2819,14 @@ body.tv-mode .message-wrap {
     margin-bottom: 20px;
 }
  
+body.tv-mode .assistant-msg-container {
+    max-width: 90%;
+}
+
+body.tv-mode .assistant-msg-container > .message-content {
+    max-width: 100%;
+}
+
 body.tv-mode .message-content {
     font-size: 1.25rem;
     line-height: 1.75;

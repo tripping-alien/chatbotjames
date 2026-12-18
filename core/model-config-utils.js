@@ -92,6 +92,23 @@ export function parseCachedRepoId(url) {
     return m ? m[1] : null;
 }
 
+const WEIGHT_FILE_RE = /\.(?:onnx|onnx_data|bin|safetensors)(?:[?#]|$)/i;
+
+/**
+ * Check whether a cached weight file URL matches a preset's quantization dtype.
+ */
+export function doesWeightUrlMatchDtype(url, dtype = 'q4') {
+    if (typeof url !== 'string' || !WEIGHT_FILE_RE.test(url)) return false;
+    const clean = url.split(/[?#]/)[0].toLowerCase();
+    const d = String(dtype || 'q4').toLowerCase();
+    if (d === 'q4f16') return /_q4f16(?:[_.]|$)/.test(clean);
+    if (d === 'q4') return /_q4(?!f16)(?:[_.]|$)/.test(clean);
+    if (d === 'q8') return /(?:_q8|_quantized|_int8|_uint8)(?:[_.]|$)/.test(clean);
+    if (d === 'fp16') return /_fp16(?:[_.]|$)/.test(clean);
+    if (d === 'fp32') return /\/model(?:\.onnx(?:_data)?|\.safetensors|\.bin)$/i.test(clean);
+    return clean.includes(`_${d}`);
+}
+
 /**
  * Match cached request URLs from JAMES-model-cache-v3 against presets & custom models.
  */
@@ -100,16 +117,40 @@ export function extractCachedModelsFromUrls(urls, presets = []) {
     const cachedPresetIds = new Set();
     if (!Array.isArray(urls)) return { cachedRepoIds, cachedPresetIds };
 
+    const repoUrls = new Map();
+    const repoHasWeights = new Set();
+
     for (const u of urls) {
         if (typeof u !== 'string') continue;
         const parsedRepo = parseCachedRepoId(u);
-        if (parsedRepo) cachedRepoIds.add(parsedRepo);
+        if (parsedRepo) {
+            cachedRepoIds.add(parsedRepo);
+            if (!repoUrls.has(parsedRepo)) repoUrls.set(parsedRepo, []);
+            repoUrls.get(parsedRepo).push(u);
+            if (WEIGHT_FILE_RE.test(u)) repoHasWeights.add(parsedRepo);
+        }
         for (const p of presets) {
             if (p && p.model && u.includes(p.model)) {
                 cachedRepoIds.add(p.model);
-                cachedPresetIds.add(p.id);
+                if (!repoUrls.has(p.model)) repoUrls.set(p.model, []);
+                repoUrls.get(p.model).push(u);
+                if (WEIGHT_FILE_RE.test(u)) repoHasWeights.add(p.model);
             }
         }
     }
+
+    for (const p of presets) {
+        if (!p || !p.model) continue;
+        const matchedUrls = repoUrls.get(p.model);
+        if (!matchedUrls || matchedUrls.length === 0) continue;
+        if (repoHasWeights.has(p.model)) {
+            if (matchedUrls.some(u => doesWeightUrlMatchDtype(u, p.dtype))) {
+                cachedPresetIds.add(p.id);
+            }
+        } else if (p.isCustom) {
+            cachedPresetIds.add(p.id);
+        }
+    }
+
     return { cachedRepoIds, cachedPresetIds };
 }

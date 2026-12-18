@@ -70,6 +70,60 @@ function sendNotification(title, body) {
 // MANAGER WIRING & CALLBACKS
 // ==========================================
 
+/**
+ * True when any thread (current or background) or a canned animation owns a live reply.
+ */
+function hasAnyActiveGeneration() {
+    if (_cannedGenActive) return true;
+    for (const targetId of workerController.activeGenerations.values()) {
+        if (targetId != null && !workerController.isTargetAborted(targetId)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Synchronize input lock, Stop button, New Thread button, LED, and status text globally
+ * so the UI never displays idle/READY or lets users start a second concurrent chat while any thread thinks.
+ */
+function syncGlobalGenerationUI({ statusOverride = null } = {}) {
+    const currentTargetId = workerController.activeGenerations.get(chatManager.currentChatId);
+    const isCurrentActive = (currentTargetId != null && !workerController.isTargetAborted(currentTargetId)) || _cannedGenActive;
+    const anyActive = hasAnyActiveGeneration();
+
+    const newChatBtn = document.getElementById('newChatBtn');
+    if (newChatBtn) newChatBtn.disabled = anyActive;
+
+    if (anyActive) {
+        uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
+        if (!isCurrentActive && uiManager.cmdInput) {
+            uiManager.cmdInput.placeholder = "\u23F3 Generating response in another thread...";
+        }
+        uiManager._resolveElements();
+        const currentStatus = uiManager.statusTextEl?.textContent || '';
+        const isResponding = isCurrentActive && currentStatus === 'RESPONDING...';
+        updateStatusLight(isResponding ? 'streaming' : 'thinking');
+        if (statusOverride) {
+            uiManager.updateStatusText(statusOverride);
+        } else if (!isCurrentActive || !currentStatus || currentStatus === 'READY' || currentStatus === 'LOAD FAILED' || currentStatus.startsWith('REVERTED')) {
+            uiManager.updateStatusText('THINKING...');
+        }
+        return;
+    }
+
+    if (globalState.isModelLoading && !workerController.isCloudActive()) {
+        uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
+        updateStatusLight('idle');
+        uiManager.updateStatusText(statusOverride || 'LOADING MODEL…');
+        return;
+    }
+
+    uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
+    updateStatusLight('idle');
+    uiManager.updateStatusText(statusOverride || 'READY');
+}
+
 function renderChatLog() {
     coreRender({
         chatHistory: chatManager.chatHistory,
@@ -95,16 +149,20 @@ function renderChatLog() {
             uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
             updateStatusLight('streaming');
         }
+        const newChatBtn = document.getElementById('newChatBtn');
+        if (newChatBtn) newChatBtn.disabled = true;
         // Pause every other stream so background animations cannot inject ghost bubbles
         pauseStreamsExcept(targetId);
         resumeStreamForTarget(targetId);
     } else {
-        // No active generation on this chat — delete any stale target, reset Stop UI if needed, pause all streams and sweep thinking bubbles
+        // No active generation on this chat — delete any stale target, sweep thinking bubbles, and keep global lock if another thread thinks
         if (targetId != null) {
             workerController.activeGenerations.delete(chatManager.currentChatId);
         }
         if (globalState.isGeneratingUI && !_cannedGenActive) {
-            if (globalState.isModelLoading) {
+            if (hasAnyActiveGeneration()) {
+                syncGlobalGenerationUI({ statusOverride: 'THINKING...' });
+            } else if (globalState.isModelLoading) {
                 uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
                 uiManager.updateStatusText('LOADING MODEL…');
             } else {
@@ -115,6 +173,12 @@ function renderChatLog() {
         }
         pauseStreamsExcept(null);
         removeThinkingBubble();
+        if (hasAnyActiveGeneration()) {
+            syncGlobalGenerationUI({ statusOverride: 'THINKING...' });
+        } else {
+            const newChatBtn = document.getElementById('newChatBtn');
+            if (newChatBtn) newChatBtn.disabled = false;
+        }
     }
 }
 
@@ -200,6 +264,8 @@ let _cannedGenActive = false;
 
 async function simulateCannedResponse(text) {
     _cannedGenActive = true;
+    const newChatBtn = document.getElementById('newChatBtn');
+    if (newChatBtn) newChatBtn.disabled = true;
     uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
     updateStatusLight('streaming');
     uiManager.updateStatusText('RESPONDING...');
@@ -243,6 +309,7 @@ async function simulateCannedResponse(text) {
             }
         }
         _cannedGenActive = false;
+        syncGlobalGenerationUI();
     };
 
     for (let i = 0; i < text.length; i++) {
@@ -266,9 +333,6 @@ async function simulateCannedResponse(text) {
     if (chatManager.currentChatId === chatId) {
         chatManager.chatHistory.push({ role: 'assistant', content: text });
         chatManager.persistCurrentChat(() => gameController.getGameState());
-        uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
-        updateStatusLight('idle');
-        uiManager.updateStatusText('READY');
     } else {
         const bgChat = chatManager.chatMap.get(chatId);
         if (bgChat) {
@@ -281,6 +345,7 @@ async function simulateCannedResponse(text) {
         window.workerController.activeGenerations.delete(chatId);
     }
     _cannedGenActive = false;
+    syncGlobalGenerationUI();
 }
 
 // ── Bug #3 guard: tracks consecutive invalid-move retries per background chat.
@@ -305,24 +370,16 @@ workerController.onWorkerStatus = (status, message, e) => {
         const isSupersededTarget = msgTargetId != null && activeTargetForChat != null && activeTargetForChat !== msgTargetId;
         const isToolCall = (status === 'complete') && message && hasToolCalls(message);
 
-        // Don't let a stale worker completion reset the UI while a canned animation,
-        // a newer generation for this chat, or another visible active thread owns isGeneratingUI.
-        if (!_cannedGenActive && !isToolCall && !isSupersededTarget) {
-            const shouldResetUI = status === 'done' || (status === 'error' && !msgChatId)
-                ? workerController.activeGenerations.size === 0
-                : msgChatId === chatManager.currentChatId;
-            if (shouldResetUI) {
-                uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
-                updateStatusLight('idle');
-                if (status === 'error' && !msgChatId) {
-                    uiManager.updateStatusText('LOAD FAILED');
-                } else {
-                    uiManager.updateStatusText('READY');
-                }
-            }
-        }
-        if ((status === 'aborted' || status === 'complete') && msgChatId && !isSupersededTarget) {
+        // Delete finished/failed non-tool chat BEFORE checking whether any other thread is still active
+        if ((status === 'aborted' || status === 'complete' || status === 'error') && msgChatId && !isSupersededTarget && !isToolCall) {
             workerController.activeGenerations.delete(msgChatId);
+        }
+
+        // Never reset UI to idle/READY while a canned animation, tool call,
+        // superseded target, or ANY other active thread is still thinking.
+        if (!_cannedGenActive && !isToolCall && !isSupersededTarget) {
+            const statusOverride = (status === 'error' && !msgChatId) ? 'LOAD FAILED' : null;
+            syncGlobalGenerationUI({ statusOverride });
         }
         if (status === 'error') {
             const errChatId = msgChatId;
@@ -375,13 +432,24 @@ workerController.onWorkerStatus = (status, message, e) => {
         }
     } else if (status === 'thinking' || status === 'streaming') {
         const activeTargetForChat = msgChatId != null ? workerController.activeGenerations.get(msgChatId) : null;
-        if (msgChatId === chatManager.currentChatId && (activeTargetForChat == null || activeTargetForChat === msgTargetId)) {
+        if (activeTargetForChat == null || activeTargetForChat === msgTargetId) {
+            const isVisibleChat = msgChatId === chatManager.currentChatId;
             if (!globalState.isGeneratingUI) {
                 uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
-                updateStatusLight(status);
+                if (!isVisibleChat && uiManager.cmdInput) {
+                    uiManager.cmdInput.placeholder = "\u23F3 Generating response in another thread...";
+                }
             }
-            if (status === 'thinking') uiManager.updateStatusText('THINKING...');
-            if (status === 'streaming') uiManager.updateStatusText('RESPONDING...');
+            const newChatBtn = document.getElementById('newChatBtn');
+            if (newChatBtn) newChatBtn.disabled = true;
+            updateStatusLight(isVisibleChat ? status : 'thinking');
+            if (!isVisibleChat) {
+                uiManager.updateStatusText('THINKING...');
+            } else if (status === 'thinking') {
+                uiManager.updateStatusText('THINKING...');
+            } else if (status === 'streaming') {
+                uiManager.updateStatusText('RESPONDING...');
+            }
         }
     } else if (status === 'downloading' || status === 'warm-start') {
         globalState.isModelLoading = true;
@@ -432,6 +500,7 @@ workerController.onModelFallback = (data) => {
     if (data.fallbackPresetId) {
         globalState.activePresetId = data.fallbackPresetId;
         globalState.selectedPresetId = data.fallbackPresetId;
+        globalState.lastSuccessfulPreset = data.fallbackPreset || globalState.presets?.find(p => p.id === data.fallbackPresetId) || null;
         safeLocalStorage.setItem('james-last-preset-id', data.fallbackPresetId);
         updateModelInfo({ activePresetId: data.fallbackPresetId, selectedPresetId: data.fallbackPresetId });
         refreshPresetCards();
@@ -460,7 +529,11 @@ workerController.onWorkerDone = (data) => {
         const fallbackTag = data.isFallback ? ' (Reverted to last successful model)' : '';
         uiManager.updateStatusMeta(`JAMES is online (${backend}${deviceTag})${fallbackTag}`);
         uiManager.updateProgress(100);
-        uiManager.updateStatusText('READY');
+        if (!hasAnyActiveGeneration()) {
+            uiManager.updateStatusText('READY');
+        } else {
+            syncGlobalGenerationUI();
+        }
         playDoneSound();
         sendNotification("JAMES AI", "Model loaded and ready to chat.");
 
@@ -471,6 +544,7 @@ workerController.onWorkerDone = (data) => {
         if (runningPreset) {
             globalState.activePresetId = runningPreset.id;
             globalState.selectedPresetId = runningPreset.id;
+            globalState.lastSuccessfulPreset = runningPreset;
             safeLocalStorage.setItem('james-last-preset-id', runningPreset.id);
             updateModelInfo({ activePresetId: globalState.activePresetId, selectedPresetId: globalState.selectedPresetId });
             refreshPresetCards();
@@ -926,7 +1000,10 @@ function getMessagesWindow(messages) {
 
 function sendMessage(preExecutedMove = null) {
     const text = uiManager.cmdInput.value.trim();
-    if ((!text && attachmentManager.attachedFiles.length === 0 && !preExecutedMove) || globalState.isGeneratingUI) return;
+    if ((!text && attachmentManager.attachedFiles.length === 0 && !preExecutedMove)
+        || globalState.isGeneratingUI
+        || hasAnyActiveGeneration()
+        || (globalState.isModelLoading && !workerController.isCloudActive())) return;
 
     const processedText = UserInputProcessor.process(text);
     let fullPrompt = processedText;
@@ -1004,6 +1081,8 @@ function sendMessage(preExecutedMove = null) {
     }
 
     uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
+    const newChatBtn = document.getElementById('newChatBtn');
+    if (newChatBtn) newChatBtn.disabled = true;
     updateStatusLight('thinking');
     uiManager.updateStatusText('THINKING...');
 
@@ -1027,12 +1106,24 @@ function sendMessage(preExecutedMove = null) {
 function handleStopGeneration() {
     const chatId = chatManager.currentChatId;
     const currentTargetId = workerController.activeGenerations.get(chatId);
-    if (currentTargetId != null || globalState.isGeneratingUI) {
+    if (currentTargetId != null || hasAnyActiveGeneration() || globalState.isGeneratingUI) {
         if (currentTargetId != null) {
             cancelStream(currentTargetId);
+            workerController.abortGeneration(currentTargetId, chatId);
+            removeThinkingBubble(currentTargetId);
+        } else {
+            for (const [cid, tid] of Array.from(workerController.activeGenerations.entries())) {
+                cancelStream(tid);
+                workerController.abortGeneration(tid, cid);
+                const bgChat = chatManager.chatMap.get(cid);
+                const bgLast = bgChat?.messages?.[bgChat.messages.length - 1];
+                if (bgLast && bgLast.role === 'user') {
+                    bgLast.abortedByUser = true;
+                    import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
+                }
+            }
+            removeThinkingBubble();
         }
-
-        workerController.abortGeneration(currentTargetId, chatId);
 
         _cannedGenActive = false;
         globalState.cannedGenId++;
@@ -1040,19 +1131,14 @@ function handleStopGeneration() {
         // Mark trailing unanswered user message as intentionally stopped so page refresh
         // doesn't falsely pop up the crash-recovery modal, and show its Regenerate button.
         const lastMsg = chatManager.chatHistory[chatManager.chatHistory.length - 1];
-        if (lastMsg && lastMsg.role === 'user') {
+        if (currentTargetId != null && lastMsg && lastMsg.role === 'user') {
             lastMsg.abortedByUser = true;
             chatManager.persistCurrentChat(() => gameController.getGameState());
         }
 
-        // Immediately remove any thinking bubble / typing animation
-        removeThinkingBubble(currentTargetId);
+        syncGlobalGenerationUI();
 
-        uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
-        updateStatusLight('idle');
-        uiManager.updateStatusText(globalState.isModelLoading ? 'LOADING MODEL…' : 'READY');
-
-        if (lastMsg && lastMsg.role === 'user') {
+        if (currentTargetId != null && lastMsg && lastMsg.role === 'user') {
             renderChatLog();
         }
     }
@@ -1087,13 +1173,11 @@ async function handleToolCalls(message, targetId, originChatId) {
             if (isActiveChat) {
                 removeThinkingBubble(targetId);
                 appendErrorToChat("Maximum tool depth exceeded.");
-                uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
-                updateStatusLight('idle');
-                uiManager.updateStatusText('READY');
             } else {
                 targetHistory.push({ role: 'system', content: '[Error: Maximum tool depth exceeded]' });
                 import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
             }
+            syncGlobalGenerationUI();
             return;
         }
 
@@ -1189,14 +1273,14 @@ async function handleToolCalls(message, targetId, originChatId) {
 
         if (calls.length === 0) {
             targetHistory.push({ role: 'assistant', content: message });
+            workerController.activeGenerations.delete(originChatId);
             if (isActiveChat) {
                 chatManager.persistCurrentChat(() => gameController.getGameState());
                 renderChatLog();
-                uiManager.setIdleState(true, (v) => globalState.isGeneratingUI = v);
             } else {
                 import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
             }
-            workerController.activeGenerations.delete(originChatId);
+            syncGlobalGenerationUI();
             return;
         }
 
@@ -1560,7 +1644,7 @@ async function handleToolCalls(message, targetId, originChatId) {
 let _recoveryCheckedOnce = false;
 
 function regenerateLastTurn() {
-    if (globalState.isModelLoading && !workerController.isCloudActive()) return;
+    if ((globalState.isModelLoading && !workerController.isCloudActive()) || hasAnyActiveGeneration()) return;
     if (globalState.isGeneratingUI) {
         handleStopGeneration();
     }
@@ -1596,6 +1680,8 @@ function regenerateLastTurn() {
     }
 
     uiManager.setIdleState(false, (v) => globalState.isGeneratingUI = v);
+    const newChatBtn = document.getElementById('newChatBtn');
+    if (newChatBtn) newChatBtn.disabled = true;
     updateStatusLight('thinking');
     uiManager.updateStatusText('THINKING...');
 
@@ -1833,14 +1919,21 @@ if (document.readyState === 'loading') {
             workerController.setCloudConfig(_savedCloud);
         }
         const _savedLastPresetId = safeLocalStorage.getItem('james-last-preset-id');
+        const _savedCustomLastPreset = _savedLastPresetId
+            ? (getSavedCustomPresets().find(p => p.id === _savedLastPresetId) || null)
+            : null;
         if (_savedLastPresetId) {
             globalState.selectedPresetId = _savedLastPresetId;
             globalState.activePresetId = _savedLastPresetId;
+            globalState.lastSuccessfulPreset = MODEL_PRESETS.find(p => p.id === _savedLastPresetId) || _savedCustomLastPreset;
         } else {
             globalState.selectedPresetId = 'lite-smollm-135m-q4';
             globalState.activePresetId = 'lite-smollm-135m-q4';
         }
-        workerController.initWorkers(safeLocalStorage, { deferPython: isMobileDevice() || isTVDevice() });
+        workerController.initWorkers(safeLocalStorage, {
+            deferPython: isMobileDevice() || isTVDevice(),
+            lastPresetObj: _savedCustomLastPreset
+        });
         globalState.presets = MODEL_PRESETS;
         updateModelInfo({
             presets: MODEL_PRESETS,
@@ -1918,12 +2011,15 @@ uiManager.updateStatusText('INITIALIZING...');
 
 const newChatBtn = document.getElementById('newChatBtn');
 if (newChatBtn) {
-    newChatBtn.addEventListener('click', () => chatManager.startNewChat(
-        () => uiManager.getWelcomeMessage(isMobileDevice(), isTVDevice()),
-        safeLocalStorage,
-        () => gameController.getGameState(),
-        (state) => gameController.restoreGameState(state)
-    ));
+    newChatBtn.addEventListener('click', () => {
+        if (hasAnyActiveGeneration()) return;
+        chatManager.startNewChat(
+            () => uiManager.getWelcomeMessage(isMobileDevice(), isTVDevice()),
+            safeLocalStorage,
+            () => gameController.getGameState(),
+            (state) => gameController.restoreGameState(state)
+        );
+    });
 }
 
 document.getElementById('sidebarToggle')?.addEventListener('click', () => {
@@ -1982,15 +2078,31 @@ setupModelPanel({
             workerController.activeGenerations.clear();
         }
         const resolvedCustom = customPreset || getSavedCustomPresets().find(p => p.id === selectedId) || null;
+        const prevPresetId = globalState.lastSuccessfulPreset?.id
+            || safeLocalStorage.getItem('james-last-preset-id')
+            || null;
+        const prevPresetObj = (prevPresetId && (
+            globalState.lastSuccessfulPreset?.id === prevPresetId
+                ? globalState.lastSuccessfulPreset
+                : (globalState.presets?.find(p => p.id === prevPresetId)
+                    || getSavedCustomPresets().find(p => p.id === prevPresetId)
+                    || null)
+        )) || null;
+
+        const newChatBtnEl = document.getElementById('newChatBtn');
+        if (newChatBtnEl) newChatBtnEl.disabled = false;
         uiManager.updateProgress(0);
         uiManager.updateStatusMeta(`Loading ${resolvedCustom ? resolvedCustom.label : 'selected model'}…`);
         globalState.isModelLoading = true;
         uiManager.setLoadingState(true, (v) => globalState.isGeneratingUI = v);
         uiManager.updateStatusText('LOADING MODEL…');
-        workerController.ensureLocalWorker().postMessage({
+        // Terminate and respawn worker so the previous model's WebGPU buffers and WASM heap are fully freed
+        workerController.recycleLocalWorker().postMessage({
             type: 'init',
             forcePresetId: selectedId,
             forcePresetObj: resolvedCustom,
+            lastPresetId: prevPresetId,
+            lastPresetObj: prevPresetObj,
             screenWidth: window.screen?.width,
             maxTouchPoints: navigator.maxTouchPoints
         });
@@ -2007,8 +2119,12 @@ setupModelPanel({
     },
     onDisableCloud: () => {
         workerController.setCloudConfig(null);
-        const fallbackId = globalState.activePresetId || 'lite-smollm-135m-q4';
-        const match = globalState.presets.find(p => p.id === fallbackId);
+        const fallbackId = globalState.lastSuccessfulPreset?.id
+            || globalState.activePresetId
+            || safeLocalStorage.getItem('james-last-preset-id')
+            || 'lite-smollm-135m-q4';
+        const customMatch = getSavedCustomPresets().find(p => p.id === fallbackId) || null;
+        const match = globalState.presets.find(p => p.id === fallbackId) || customMatch;
         uiManager.updateProgress(0);
         uiManager.updateStatusMeta(`Loading ${match ? match.label : 'on-device AI'}…`);
         globalState.isModelLoading = true;
@@ -2016,9 +2132,10 @@ setupModelPanel({
         uiManager.updateStatusText('LOADING MODEL…');
         updateModelInfo({ activePresetId: fallbackId, selectedPresetId: fallbackId });
         if (match) uiManager.updateActiveModelLabel(match.label);
-        workerController.ensureLocalWorker().postMessage({
+        workerController.recycleLocalWorker().postMessage({
             type: 'init',
             forcePresetId: fallbackId,
+            forcePresetObj: customMatch,
             screenWidth: window.screen?.width,
             maxTouchPoints: navigator.maxTouchPoints
         });

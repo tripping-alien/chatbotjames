@@ -22,6 +22,7 @@ const testSuites = [
     { name: 'Games (Chess, Checkers & Logic)', file: 'tests/test-games.js' },
     { name: 'Python Features & Environment', file: 'tests/test-python-features.js' },
     { name: 'LaTeX Math & Cloud Safeguards', file: 'tests/test-math-renderer.js' },
+    { name: 'Wordwrap, Concurrency & Model Switch Guards', file: 'tests/test-bugfix-regressions.js' },
 ];
 
 async function runSuite(suite) {
