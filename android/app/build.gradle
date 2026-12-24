@@ -8,10 +8,10 @@ android {
 
     defaultConfig {
         applicationId "net.smalltalkapps.chatbotjames"
-        minSdk 21
+        minSdk 24
         targetSdk 36
-        versionCode 19
-        versionName "Sentinel"
+        versionCode 20
+        versionName "Valkyrie"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
