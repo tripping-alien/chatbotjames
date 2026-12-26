@@ -114,11 +114,12 @@ public class MainActivity extends AppCompatActivity {
 
         // Retry Button
         retryButton.setOnClickListener(v -> {
-            if (isNetworkAvailable()) {
-                mOfflineLayout.setVisibility(View.GONE);
-                mWebView.setVisibility(View.VISIBLE);
-                mWebView.loadUrl(TARGET_URL);
-            }
+            mWebView.getSettings().setCacheMode(
+                    isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
+            );
+            mOfflineLayout.setVisibility(View.GONE);
+            mWebView.setVisibility(View.VISIBLE);
+            mWebView.loadUrl(resolveDeepLinkUrl(getIntent()));
         });
 
         // Setup WebSettings
@@ -135,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setUseWideViewPort(true);
         webSettings.setBuiltInZoomControls(true);
         webSettings.setDisplayZoomControls(false);
-        webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        webSettings.setCacheMode(isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
         webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         // Prevent pull-to-refresh & overscroll bounce completely
@@ -261,7 +262,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (mWebView != null && isNetworkAvailable()) {
+        if (mWebView != null) {
+            mWebView.getSettings().setCacheMode(
+                    isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
+            );
+            mOfflineLayout.setVisibility(View.GONE);
+            mWebView.setVisibility(View.VISIBLE);
             mWebView.loadUrl(resolveDeepLinkUrl(intent));
         }
     }

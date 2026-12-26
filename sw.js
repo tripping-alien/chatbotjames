@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.37';
+const CACHE_NAME = 'JAMES-v5.38';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -37,6 +37,10 @@ const NETWORK_FIRST = [
     '/tools/tools-search.js',
     '/tools/tool-router.js',
     '/tools/tool-router-bundle.js',
+    '/pages/about.html',
+    '/pages/docs.html',
+    '/pages/faq.html',
+    '/pages/share.html',
     '/pages/tests.html',
     '/workers/python-worker.js',
     '/core/orama.js',
