@@ -1,6 +1,8 @@
 # JAMES (Just A Machine, Engineered for Speech)
 
-[![Studio](https://img.shields.io/badge/Studio-smalltalkapps.art-FFBE3B.svg)](https://smalltalkapps.art)
+[![Live App](https://img.shields.io/badge/Live_App-Render-22c55e?style=for-the-badge&logo=render)](https://chatbotjames.onrender.com/)
+[![Google Play](https://img.shields.io/badge/Google_Play-JAMES_AI-00E676?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=net.smalltalkapps.chatbotjames)
+[![Studio](https://img.shields.io/badge/Studio-smalltalkapps.art-FFBE3B?style=for-the-badge)](https://smalltalkapps.art)
 
 
 <p align="left">
@@ -53,11 +55,29 @@ The most significant feature of JAMES is the **Persistent Personal Memory** syst
 * **Utilities:** Native browser `Intl` APIs (`Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`) for zero-dependency locale-aware datetime formatting and calculations.
 * **Testing:** Custom zero-dependency automated unit test runner (`tests/run-all-tests.js` & `pages/tests.html`) with 16 comprehensive test suites.
 
-## Getting Started
+## Getting Started & Pages
 
-Try it live at: [chatbotjames.onrender.com](https://chatbotjames.onrender.com)
+- **Live Terminal:** [chatbotjames.onrender.com](https://chatbotjames.onrender.com/)
+- **About & Features:** [About JAMES](https://chatbotjames.onrender.com/pages/about.html)
+- **Documentation:** [JAMES Docs](https://chatbotjames.onrender.com/pages/docs.html)
+- **FAQ:** [Frequently Asked Questions](https://chatbotjames.onrender.com/pages/faq.html)
+- **Google Play:** [Chatbot James on Google Play](https://play.google.com/store/apps/details?id=net.smalltalkapps.chatbotjames)
 
-*(Note: Because the model runs entirely locally, initial load times may vary based on your hardware and network speed as the browser caches the required WebAssembly files and model weights).*
+Run local unit tests and launch a static server:
+
+```bash
+node tests/run-all-tests.js
+python -m http.server 8000
+```
+
+*(Note: Because models run locally on your device via WebGPU/WASM, first-run load times depend on caching model weights in browser storage.)*
+
+## Community, Security & License
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md)
+- **Security:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md)
+- **Privacy Policy:** [https://smalltalkapps.art/privacy-policy.html](https://smalltalkapps.art/privacy-policy.html)
+- **License:** Open-source under the [MIT License](LICENSE)
 
 ---
-**Author:** SmallTalk Apps
+**Maintained by:** [SmallTalk Apps](https://smalltalkapps.art/)
