@@ -2353,9 +2353,10 @@ shareOverlay?.addEventListener('click', closeShareModal);
 nativeShareBtn?.addEventListener('click', async () => {
     if (navigator.share) {
         try {
+            const shareEnv = typeof window !== 'undefined' && window.AndroidBridge ? 'on your device' : 'in your browser';
             await navigator.share({
                 title: 'JAMES AI Chatbot',
-                text: 'Check out JAMES, a free local AI chatbot that runs entirely in your browser!',
+                text: `Check out JAMES, a free local AI chatbot that runs entirely ${shareEnv}!`,
                 url: 'https://chatbotjames.onrender.com/'
             });
         } catch (err) {
@@ -2395,10 +2396,11 @@ setTimeout(() => {
                 'opacity:0',
                 'transition:opacity .35s ease, transform .35s ease',
             ].join(';');
+            const stayPlace = typeof window !== 'undefined' && window.AndroidBridge ? 'on your device' : 'in your browser';
             toast.innerHTML = `
                 <div style="font-size: 3.5rem; margin-bottom: 15px;">👋</div>
                 <h3 style="margin: 0 0 10px 0; color: var(--accent-color); font-size: 1.5rem;">Long time no see!</h3>
-                <p style="margin: 0; font-size: 1rem; color: var(--text-color);">I've been sitting in your browser for over a week waiting for you. Let's get back to work! 🚀</p>
+                <p style="margin: 0; font-size: 1rem; color: var(--text-color);">I've been waiting ${stayPlace} for over a week. Let's get back to work! 🚀</p>
             `;
             document.body.appendChild(toast);
 
