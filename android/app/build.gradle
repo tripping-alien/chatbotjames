@@ -10,8 +10,8 @@ android {
         applicationId "net.smalltalkapps.chatbotjames"
         minSdk 24
         targetSdk 36
-        versionCode 20
-        versionName "Valkyrie"
+        versionCode 21
+        versionName "Aegis"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
