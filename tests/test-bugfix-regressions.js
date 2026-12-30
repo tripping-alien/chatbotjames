@@ -6,6 +6,7 @@ import {
     extractCachedModelsFromUrls
 } from '../core/model-config-utils.js';
 import { MODEL_PRESETS } from '../workers/worker-presets.js';
+import { formatTimerDuration, getRemainingSeconds } from '../tools/tools-bridge.js';
 
 let passed = 0;
 let failed = 0;
@@ -151,6 +152,38 @@ check('worker-controller.js provides recycleLocalWorker and app.js uses it with 
     assert(/recycleLocalWorker\s*\(\)/.test(wcSrc));
     assert(/recycleLocalWorker\(\)\.postMessage/.test(appSrc));
     assert(/globalState\.lastSuccessfulPreset\s*=/.test(appSrc));
+});
+
+console.log('\n--- Bug #4: Persistent Wall-Clock Timer, Alarm & Notifications ---');
+
+const bridgeSrc = fs.readFileSync(new URL('../tools/tools-bridge.js', import.meta.url), 'utf8');
+const audioSrc = fs.readFileSync(new URL('../core/audio-wakelock.js', import.meta.url), 'utf8');
+const swSrc = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+
+check('formatTimerDuration and getRemainingSeconds handle 30-min, 1-hr+, and past deadlines', () => {
+    assert.strictEqual(formatTimerDuration(1800), '30:00');
+    assert.strictEqual(formatTimerDuration(3665), '1:01:05');
+    assert.strictEqual(formatTimerDuration(0), '00:00');
+    assert.strictEqual(getRemainingSeconds(10000, 7500), 3);
+    assert.strictEqual(getRemainingSeconds(10000, 12000), 0);
+});
+
+check('tools-bridge.js mounts timers outside #chatLog, persists to localStorage, and uses wall-clock endTime', () => {
+    assert(bridgeSrc.includes('TIMERS_STORAGE_KEY'));
+    assert(bridgeSrc.includes("document.getElementById('timerContainer')"));
+    assert(!bridgeSrc.includes('logEl.appendChild(div)'));
+    assert(!bridgeSrc.includes('remaining--'));
+    assert(bridgeSrc.includes("addEventListener('visibilitychange'"));
+    assert(bridgeSrc.includes('reg.showNotification('));
+});
+
+check('audio-wakelock.js exposes repeating alarm controls and sw.js handles notificationclick', () => {
+    assert(/export function startTimerAlarm\b/.test(audioSrc));
+    assert(/export function stopTimerAlarm\b/.test(audioSrc));
+    assert(/export function unlockAudio\b/.test(audioSrc));
+    assert(swSrc.includes("addEventListener('notificationclick'"));
+    assert(appSrc.includes('restoreActiveTimers()'));
+    assert(appSrc.includes('unlockAudio()'));
 });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

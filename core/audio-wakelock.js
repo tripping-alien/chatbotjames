@@ -83,6 +83,59 @@ export function playDoneSound() {
     setTimeout(() => _playTone({ freq: 783.99, type: 'sine', gainPeak: 0.08, duration: 0.22, rampUp: 0.01 }), 120); // G5
 }
 
+export function unlockAudio() {
+    if (!_soundEnabled) return;
+    try {
+        const ctx = _getAudioCtx();
+        if (ctx && ctx.state === 'suspended') ctx.resume();
+    } catch (e) { /* ignore */ }
+}
+
+const _activeAlarmIds = new Set();
+let _alarmInterval = null;
+let _alarmTimeout = null;
+
+function _playAlarmPulse() {
+    if (!_soundEnabled) return;
+    _playTone({ freq: 880, type: 'triangle', gainPeak: 0.22, duration: 0.18, rampUp: 0.01, rampDown: 0.14 });
+    setTimeout(() => _playTone({ freq: 1174.66, type: 'triangle', gainPeak: 0.22, duration: 0.24, rampUp: 0.01, rampDown: 0.18 }), 200);
+}
+
+export function startTimerAlarm(alarmId = 'default', maxDurationMs = 60000) {
+    _activeAlarmIds.add(String(alarmId));
+    if (_alarmInterval) return;
+    _playAlarmPulse();
+    _alarmInterval = setInterval(() => {
+        if (_activeAlarmIds.size === 0) {
+            stopTimerAlarm();
+            return;
+        }
+        _playAlarmPulse();
+    }, 1200);
+    _alarmTimeout = setTimeout(() => {
+        _activeAlarmIds.clear();
+        stopTimerAlarm();
+    }, maxDurationMs);
+}
+
+export function stopTimerAlarm(alarmId = null) {
+    if (alarmId != null) {
+        _activeAlarmIds.delete(String(alarmId));
+    } else {
+        _activeAlarmIds.clear();
+    }
+    if (_activeAlarmIds.size === 0) {
+        if (_alarmInterval) {
+            clearInterval(_alarmInterval);
+            _alarmInterval = null;
+        }
+        if (_alarmTimeout) {
+            clearTimeout(_alarmTimeout);
+            _alarmTimeout = null;
+        }
+    }
+}
+
 export function playGameMoveSound() {
     _playTone({ freq: 380, type: 'triangle', gainPeak: 0.15, duration: 0.08, rampUp: 0.01, rampDown: 0.07 });
 }

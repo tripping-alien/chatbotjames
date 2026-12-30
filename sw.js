@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.39';
+const CACHE_NAME = 'JAMES-v5.40';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -88,6 +88,19 @@ self.addEventListener('activate', (e) => {
         )
     );
     self.clients.claim();
+});
+
+// Focus or open the app window when a timer/chat notification is clicked
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+            for (const client of clientList) {
+                if ('focus' in client) return client.focus();
+            }
+            if (self.clients.openWindow) return self.clients.openWindow('/');
+        })
+    );
 });
 
 // Fetch: network-first for app files, cache-first for CDN assets

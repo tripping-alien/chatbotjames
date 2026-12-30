@@ -23,7 +23,7 @@ import { smallTalk } from '../nlp/smalltalk.js';
 
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
-import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled } from './audio-wakelock.js';
+import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled, unlockAudio } from './audio-wakelock.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
     setupMessageRenderer,
@@ -1072,6 +1072,7 @@ function sendMessage(preExecutedMove = null) {
     attachmentManager.clearAttachments();
     chatManager.persistCurrentChat(() => gameController.getGameState());
 
+    unlockAudio();
     playSendSound();
     uiManager.sendBtn.classList.add('sending');
     uiManager.sendBtn.addEventListener('animationend', () => uiManager.sendBtn.classList.remove('sending'), { once: true });
@@ -1967,6 +1968,7 @@ if (document.readyState === 'loading') {
             (await import('./chat-db.js')).migrateFromLocalStorage,
             (await import('./crypto-utils.js')).initEncryption
         );
+        import('../tools/tools-bridge.js').then(m => m.restoreActiveTimers()).catch(() => {});
         const rawLastId = safeLocalStorage.getItem('james-last-chat-id');
         const lastChat = rawLastId != null
             ? (chatManager.chatMap.get(Number(rawLastId)) || chatManager.chatMap.get(rawLastId) || chatManager.chatMap.get(String(rawLastId)))
