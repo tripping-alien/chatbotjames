@@ -33,9 +33,10 @@ export async function initConfigCache() {
         const db = await openChatDB();
 
         // Migrate all existing configuration from localStorage to IDB.
-        // Guard each iteration: in Firefox Private Mode, localStorage.key(i) can
-        // throw SecurityError even if localStorage.length succeeded.
-        for (let i = 0; i < localStorage.length; i++) {
+        // Guard length access too: restricted/private contexts can throw SecurityError on localStorage.length.
+        let lsLen = 0;
+        try { lsLen = localStorage.length; } catch (_lenErr) { lsLen = 0; }
+        for (let i = 0; i < lsLen; i++) {
             try {
                 const key = localStorage.key(i);
                 if (key && (key.startsWith('james-') || key.startsWith('chatbot-'))) {

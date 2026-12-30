@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.38';
+const CACHE_NAME = 'JAMES-v5.39';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -8,6 +8,7 @@ const NETWORK_FIRST = [
     '/',
     '/assets/james-math.wasm',
     '/core/config.js',
+    '/core/wasm-levenshtein.js',
     '/core/model-config-utils.js',
     '/core/cloud-client.js',
     '/core/chat-db.js',
@@ -113,14 +114,14 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Network-first for app files
-    if (url.pathname === '/' || NETWORK_FIRST.some(f => filename === f || url.pathname.endsWith(f))) {
+    // Network-first for same-origin app files ONLY (never poison cache with third-party origins)
+    if (url.origin === self.location.origin && (url.pathname === '/' || NETWORK_FIRST.some(f => filename === f || url.pathname.endsWith(f)))) {
         event.respondWith(
             fetch(event.request)
                 .then(res => {
-                    if (res && res.ok) {
+                    if (res && res.ok && !res.redirected) {
                         const clone = res.clone();
-                        caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+                        caches.open(CACHE_NAME).then(c => c.put(event.request, clone)).catch(() => {});
                     }
                     return res;
                 })

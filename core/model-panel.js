@@ -305,6 +305,15 @@ export function updateModelInfo(data) {
     renderModelPanel();
 }
 
+function escapeHtmlAttr(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderSavedCustomList() {
     const container = document.getElementById('savedCustomList');
     if (!container) return;
@@ -320,10 +329,12 @@ function renderSavedCustomList() {
         const el = document.createElement('div');
         el.className = 'preset-card';
         const isCached = _cachedRepoIds.has(preset.model);
+        const safeLabel = escapeHtmlAttr(preset.label);
+        const safeModel = escapeHtmlAttr(preset.model);
         el.innerHTML = `
             <div class="preset-info">
-                <div class="preset-label">${preset.label}<span class="preset-custom-badge">CUSTOM</span>${isCached ? '<span class="preset-cached-badge">⚡ Cached</span>' : ''}</div>
-                <div class="preset-tags">${preset.model} · ${preset.backend.toUpperCase()} · ${preset.dtype.toUpperCase()}</div>
+                <div class="preset-label">${safeLabel}<span class="preset-custom-badge">CUSTOM</span>${isCached ? '<span class="preset-cached-badge">⚡ Cached</span>' : ''}</div>
+                <div class="preset-tags">${safeModel} · ${escapeHtmlAttr(preset.backend.toUpperCase())} · ${escapeHtmlAttr(preset.dtype.toUpperCase())}</div>
             </div>
             <button type="button" class="preset-purge-btn">Remove</button>
         `;
@@ -455,8 +466,8 @@ function renderModelListOnly() {
 
             el.innerHTML = `
             <div class="preset-info">
-                <div class="preset-label">${preset.label}${autoTag}${customBadge}${cacheBadge}</div>
-                <div class="preset-tags">${metaStr}</div>
+                <div class="preset-label">${escapeHtmlAttr(preset.label)}${autoTag}${customBadge}${cacheBadge}</div>
+                <div class="preset-tags">${escapeHtmlAttr(metaStr)}</div>
             </div>
             ${isCached && !isRunning ? '<button type="button" class="preset-purge-btn" title="Delete cached weights">Clear</button>' : ''}
             <span class="preset-pill ${pillClass}">${pillText}</span>

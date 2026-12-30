@@ -204,6 +204,11 @@ window._alpineLoadChat = (id) => {
 };
 
 window._alpineDeleteChat = (id) => {
+    const activeTid = workerController.activeGenerations.get(id);
+    if (activeTid != null) {
+        workerController.markAborted(activeTid, id);
+    }
+    workerController.activeGenerations.delete(id);
     chatManager.deleteChat(
         id,
         safeLocalStorage,
@@ -214,6 +219,7 @@ window._alpineDeleteChat = (id) => {
     // Cleanup local maps to prevent memory leak on deleted chats
     _bgChatMoveRetries.delete(id);
     _chatToolDepths.delete(id);
+    syncGlobalGenerationUI();
 };
 
 // Chat Manager Callbacks
@@ -1164,7 +1170,11 @@ async function handleToolCalls(message, targetId, originChatId) {
 
         if (!isActiveChat) {
             bgChat = chatManager.chatMap.get(originChatId);
-            if (!bgChat) return;
+            if (!bgChat) {
+                workerController.activeGenerations.delete(originChatId);
+                syncGlobalGenerationUI();
+                return;
+            }
             targetHistory = bgChat.messages;
         }
 

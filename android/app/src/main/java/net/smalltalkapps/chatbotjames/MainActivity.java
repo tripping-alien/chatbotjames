@@ -102,7 +102,9 @@ public class MainActivity extends AppCompatActivity {
         if (coordinator != null) {
             ViewCompat.setOnApplyWindowInsetsListener(coordinator, (v, windowInsets) -> {
                 Insets insets = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout()
+                        | WindowInsetsCompat.Type.ime()
                 );
                 v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
                 return WindowInsetsCompat.CONSUMED;
@@ -279,8 +281,22 @@ public class MainActivity extends AppCompatActivity {
         Uri data = intent.getData();
         String scheme = data.getScheme();
         String host = data.getHost();
-        if ("https".equalsIgnoreCase(scheme) && HOST_DOMAIN.equalsIgnoreCase(host)) {
-            return data.toString();
+        if ("https".equalsIgnoreCase(scheme) && (HOST_DOMAIN.equalsIgnoreCase(host)
+                || ("smalltalkapps.art".equalsIgnoreCase(host) && data.getPath() != null && data.getPath().startsWith("/apps/chatbotjames")))) {
+            String path = data.getEncodedPath();
+            String query = data.getEncodedQuery();
+            if (HOST_DOMAIN.equalsIgnoreCase(host)) {
+                return data.toString();
+            }
+            String subPath = path.substring("/apps/chatbotjames".length());
+            StringBuilder url = new StringBuilder(TARGET_URL);
+            if (!subPath.isEmpty() && !"/".equals(subPath)) {
+                url.append(subPath.startsWith("/") ? subPath : "/" + subPath);
+            }
+            if (query != null && !query.isEmpty()) {
+                url.append("?").append(query);
+            }
+            return url.toString();
         }
         if ("chatbotjames".equalsIgnoreCase(scheme) || ("smalltalk".equalsIgnoreCase(scheme) && "chatbotjames".equalsIgnoreCase(host))) {
             String path = data.getEncodedPath();
@@ -325,7 +341,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (mFilePathCallback != null) {
+            mFilePathCallback.onReceiveValue(null);
+            mFilePathCallback = null;
+        }
         if (mWebView != null) {
+            mWebView.removeJavascriptInterface("AndroidBridge");
             mWebView.destroy();
             mWebView = null;
         }

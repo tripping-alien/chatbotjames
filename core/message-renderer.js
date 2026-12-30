@@ -463,6 +463,7 @@ export function removeThinkingBubble(targetId = null) {
                 if (wrap) wrap.remove();
             }
         }
+        return;
     }
 
     // Clean up any other thinking indicator animation bubbles in the chat log

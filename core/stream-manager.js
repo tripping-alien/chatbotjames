@@ -94,11 +94,15 @@ export function drainStreamQueue(targetId) {
 export function flushStreamQueue(targetId) {
     const state = streamQueues.get(targetId);
     if (state) {
-        // Instead of forcing an instant render, we mark it complete and let the drain loop finish typing it out
-        state.isComplete = true;
-        if (!state.running && state.updateDom !== false) {
-            drainStreamQueue(targetId);
+        if (state.timeoutId) {
+            clearTimeout(state.timeoutId);
+            state.timeoutId = null;
         }
+        state.isComplete = true;
+        state.running = false;
+        _finished.add(targetId);
+        if (_finished.size > 1024) _finished.delete(_finished.values().next().value);
+        streamQueues.delete(targetId);
     } else {
         // If the state doesn't exist, it was never queued (e.g. instantly finished)
         _finished.add(targetId);

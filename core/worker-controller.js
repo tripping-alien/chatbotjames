@@ -41,7 +41,22 @@ class WorkerController {
             this.worker.onmessage = this.workerMessageHandler.bind(this);
             this.worker.onerror = (e) => {
                 console.error('WORKER ERROR:', e);
-                if (this.onWorkerStatus) this.onWorkerStatus('error', 'Worker failed to load: ' + e.message, e);
+                const failedTargetId = this._workerBusyTargetId;
+                let failedChatId = null;
+                for (const [cid, tid] of this.activeGenerations.entries()) {
+                    if (tid === failedTargetId) {
+                        failedChatId = cid;
+                        break;
+                    }
+                }
+                this._workerBusyTargetId = null;
+                this._queuedQuery = null;
+                this.activeGenerations.clear();
+                if (this.onWorkerStatus) {
+                    this.onWorkerStatus('error', 'Worker failed to load: ' + (e?.message || 'unknown error'), {
+                        data: { status: 'error', message: e?.message || 'Worker error', targetId: failedTargetId, chatId: failedChatId }
+                    });
+                }
             };
         }
         return this.worker;
@@ -201,13 +216,14 @@ class WorkerController {
                 }
             });
             const trimmed = (finalResponse || accumulated || '').trim();
-            if (this.activeGenerations.get(chatId) === targetId) {
+            const isToolCallResp = !this.isTargetAborted(targetId) && hasToolCalls(trimmed);
+            if (!isToolCallResp && this.activeGenerations.get(chatId) === targetId) {
                 this.activeGenerations.delete(chatId);
             }
             if (this.isTargetAborted(targetId)) {
                 if (this.onWorkerStatus) this.onWorkerStatus('aborted', trimmed, { data: { status: 'aborted', message: trimmed, targetId, chatId } });
                 if (this.onAborted) this.onAborted(chatId, targetId, trimmed);
-            } else if (hasToolCalls(trimmed)) {
+            } else if (isToolCallResp) {
                 if (this.onWorkerStatus) this.onWorkerStatus('complete', trimmed, { data: { status: 'complete', message: trimmed, targetId, chatId } });
                 if (this.onToolCalls) this.onToolCalls(trimmed, targetId, chatId);
             } else {
