@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.41';
+const CACHE_NAME = 'JAMES-v5.42';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -148,14 +148,35 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // CDN assets: cache-first
+    // CDN assets: cache-first (only cache complete 200 non-HTML responses for JS/MJS/WASM)
     if (url.hostname.includes('jsdelivr.net') || url.hostname.includes('cdn.') || url.hostname.includes('cdnjs.') || url.hostname.includes('esm.sh')) {
+        const isRuntimeScript = /\.(?:mjs|js|wasm)$/i.test(url.pathname) || url.pathname.toLowerCase().includes('ort-wasm');
+        if (isRuntimeScript) {
+            event.respondWith(
+                fetch(event.request)
+                    .then(res => {
+                        const ct = (res.headers.get('content-type') || '').toLowerCase();
+                        if (res && res.status === 200 && !res.redirected && !ct.includes('text/html')) {
+                            const clone = res.clone();
+                            caches.open(CACHE_NAME).then(c => c.put(event.request, clone)).catch(() => {});
+                        }
+                        return res;
+                    })
+                    .catch(async () => {
+                        const cached = await caches.match(event.request, { ignoreSearch: true });
+                        if (cached) return cached;
+                        return new Response('Network error in CDN runtime fetch', { status: 503 });
+                    })
+            );
+            return;
+        }
         event.respondWith(
             caches.match(event.request, { ignoreSearch: true }).then(cached =>
                 cached ?? fetch(event.request).then(res => {
-                    if (res && res.ok) {
+                    const ct = (res.headers.get('content-type') || '').toLowerCase();
+                    if (res && res.status === 200 && !res.redirected && !ct.includes('text/html')) {
                         const clone = res.clone();
-                        caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+                        caches.open(CACHE_NAME).then(c => c.put(event.request, clone)).catch(() => {});
                     }
                     return res;
                 }).catch(() => new Response('Network error in CDN fetch', { status: 503 }))

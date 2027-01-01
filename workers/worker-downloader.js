@@ -20,10 +20,63 @@ export async function clearModelFromCache(modelIdOrUrl, dtype = null) {
     }
 }
 
+export async function purgeRuntimeCacheEntries() {
+    if (typeof caches === 'undefined') return;
+    try {
+        const cache = await caches.open('JAMES-model-cache-v3');
+        const keys = await cache.keys();
+        for (const req of keys) {
+            const lower = req.url.toLowerCase();
+            let pathname = lower;
+            try { pathname = new URL(req.url).pathname.toLowerCase(); } catch (_) {}
+            const isRuntime = pathname.endsWith('.wasm')
+                || pathname.endsWith('.mjs')
+                || pathname.endsWith('.js')
+                || pathname.endsWith('.css')
+                || lower.includes('ort-wasm')
+                || lower.includes('cdn.jsdelivr.net');
+            if (isRuntime) {
+                console.log(`[downloader] Removing stale runtime entry from model cache: ${req.url}`);
+                await cache.delete(req);
+            }
+        }
+    } catch (e) {
+        console.warn('[downloader] Failed to purge runtime cache entries:', e);
+    }
+}
+
+export function shouldUseDownloadCache(url) {
+    if (!url || typeof url !== 'string') return false;
+    let pathname = url.toLowerCase();
+    try { pathname = new URL(url).pathname.toLowerCase(); } catch (_) {}
+    // NEVER intercept/chunk/cache executable JS/MJS/WASM runtime bundles (e.g., ort-wasm-*.jsep.mjs)
+    if (
+        pathname.endsWith('.wasm') ||
+        pathname.endsWith('.mjs') ||
+        pathname.endsWith('.js') ||
+        pathname.endsWith('.css') ||
+        pathname.includes('ort-wasm') ||
+        url.includes('cdn.jsdelivr.net')
+    ) {
+        return false;
+    }
+    return (
+        url.includes('huggingface.co') ||
+        url.includes('hf.co') ||
+        pathname.endsWith('.bin') ||
+        pathname.endsWith('.onnx') ||
+        pathname.endsWith('.onnx_data') ||
+        pathname.endsWith('.safetensors')
+    );
+}
+
 export function setupDownloadManager(env, selfRef) {
     const DOWNLOAD_CACHE = 'JAMES-model-cache-v3';
     const CHUNK_SIZE = CONFIG.worker.chunkSizeMb * 1024 * 1024;
     const MAX_DOWNLOAD_CONCURRENCY = CONFIG.worker.maxDownloadConcurrency;
+
+    // Self-heal any previously poisoned ort-wasm/cdn.jsdelivr.net entries from older builds
+    purgeRuntimeCacheEntries();
 
     const nativeFetch = selfRef.fetch.bind(selfRef);
     selfRef.fetch = customFetch;
@@ -44,20 +97,6 @@ export function setupDownloadManager(env, selfRef) {
     selfRef.getDownloadSignal = function () {
         return _downloadAbortController.signal;
     };
-
-    function shouldUseDownloadCache(url) {
-        if (url.endsWith('.wasm')) return false;
-        return (
-            url.includes('huggingface.co') ||
-            url.includes('hf.co') ||
-            url.includes('cdn.jsdelivr.net') ||
-            url.endsWith('.bin') ||
-            url.endsWith('.onnx') ||
-            url.endsWith('.onnx_data') ||
-            url.endsWith('.safetensors') ||
-            url.endsWith('.json')
-        );
-    }
 
     function getCacheRequest(url) {
         return new Request(url, { method: 'GET', mode: 'cors', credentials: 'omit' });
@@ -189,8 +228,10 @@ export function setupDownloadManager(env, selfRef) {
         const total = Number(head.headers.get('content-length')) || 0;
         const contentType = head.headers.get('content-type') || 'application/octet-stream';
         const acceptRanges = (head.headers.get('accept-ranges') || '').toLowerCase();
+        const contentEncoding = (head.headers.get('content-encoding') || '').toLowerCase();
 
-        if (!total || !acceptRanges.includes('bytes')) {
+        // Never use byte-range chunking on compressed (gzip/br/deflate) or small metadata responses
+        if (!total || total <= CHUNK_SIZE || !acceptRanges.includes('bytes') || contentEncoding) {
             return fetchWithProgress(url, total, signal);
         }
 
@@ -270,8 +311,7 @@ export function setupDownloadManager(env, selfRef) {
         const cached = await cacheMatch(request.url);
         if (cached) {
             const cl = cached.headers.get('content-length');
-            const isModelFile = request.url.endsWith('.onnx') || request.url.endsWith('.onnx_data') || request.url.endsWith('.bin') || request.url.endsWith('.safetensors');
-            if (cl === '0' && isModelFile) {
+            if (cl === '0') {
                 console.warn(`[Cache Corrupt] 0-length cached file for ${request.url}, clearing...`);
                 try {
                     const cache = await caches.open(DOWNLOAD_CACHE);

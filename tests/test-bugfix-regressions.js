@@ -190,6 +190,7 @@ console.log('\n--- Tasks #1-#4: User\'s Book, Cloud History, Hardware Detect & M
 
 import { formatBookLines, parseBookLines, runBookCommand } from '../core/users-book.js';
 import { CONFIG } from '../core/config.js';
+import { shouldUseDownloadCache } from '../workers/worker-downloader.js';
 const modelPanelSrc = fs.readFileSync(new URL('../core/model-panel.js', import.meta.url), 'utf8');
 const detectSrc = fs.readFileSync(new URL('../workers/worker-device-detect.js', import.meta.url), 'utf8');
 const javaSrc = fs.readFileSync(new URL('../android/app/src/main/java/net/smalltalkapps/chatbotjames/MainActivity.java', import.meta.url), 'utf8');
@@ -226,6 +227,12 @@ check('Hardware detection runs even in Cloud API mode with main-thread & WebGL f
     assert(detectSrc.includes("document.createElement('canvas')"));
     assert(detectSrc.includes('adapter.info?.isFallbackAdapter'));
     assert(detectSrc.includes('crossOriginIsolated'));
+});
+
+check('Downloader never intercepts/chunks ORT WASM/MJS/JS CDN runtime files', () => {
+    assert.strictEqual(shouldUseDownloadCache('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/ort-wasm-simd-threaded.jsep.mjs'), false);
+    assert.strictEqual(shouldUseDownloadCache('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/ort-wasm-simd-threaded.jsep.wasm?v=1'), false);
+    assert.strictEqual(shouldUseDownloadCache('https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/onnx/model_q4.onnx'), true);
 });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

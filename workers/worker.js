@@ -1,6 +1,6 @@
 import { pipeline, env, TextStreamer, InterruptableStoppingCriteria, StoppingCriteriaList } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 import { CONFIG } from '../core/config.js';
-import { setupDownloadManager, clearModelFromCache } from './worker-downloader.js';
+import { setupDownloadManager, clearModelFromCache, purgeRuntimeCacheEntries } from './worker-downloader.js';
 import { getPromptTier, buildSystemPrompt, isGameActive } from './worker-prompt-tiers.js';
 import { isMobileDevice, isTVDevice, detectWasmCapabilities, detectGpu, getDeviceRamGB } from './worker-device-detect.js';
 import { MODEL_PRESETS, rankAutoPresets, getSmallestPreset, getSmallestFirstPresets } from './worker-presets.js';
@@ -147,6 +147,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
             }
             console.warn(`[worker] Prioritized model ${forcePresetId} failed to load:`, err);
             if (isCorruptCacheError(err)) {
+                await purgeRuntimeCacheEntries();
                 await clearModelFromCache(targetPreset.model, targetPreset.dtype);
             }
             if (newChatbot) {
@@ -243,6 +244,7 @@ async function tryInitializeModels(gpuInfo, isMobile, isTV, forcePresetId = null
             console.warn('[worker] Last preset failed to initialize on reload, falling back:', err);
             self.postMessage({ status: 'clear-last-preset' });
             if (isCorruptCacheError(err)) {
+                await purgeRuntimeCacheEntries();
                 await clearModelFromCache(last.model, last.dtype);
             }
             lastError = err;
