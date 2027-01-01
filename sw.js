@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.40';
+const CACHE_NAME = 'JAMES-v5.41';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -13,6 +13,7 @@ const NETWORK_FIRST = [
     '/core/cloud-client.js',
     '/core/chat-db.js',
     '/core/chat-manager.js',
+    '/core/users-book.js',
     '/core/audio-wakelock.js',
     '/core/stream-manager.js',
     '/core/message-renderer.js',

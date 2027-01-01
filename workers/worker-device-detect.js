@@ -66,7 +66,10 @@ export async function detectWasmCapabilities() {
 
     caps.memory64 = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x05, 0x03, 0x01, 0x04, 0x00]);
     caps.simd = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x16, 0x01, 0x14, 0x00, 0xfd, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b]);
-    caps.threads = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x05, 0x04, 0x01, 0x03, 0x01, 0x01]);
+    const threadsCompiled = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x05, 0x04, 0x01, 0x03, 0x01, 0x01]);
+    const hasSab = typeof SharedArrayBuffer !== 'undefined';
+    const isolated = typeof self !== 'undefined' ? (self.crossOriginIsolated !== false) : true;
+    caps.threads = threadsCompiled && hasSab && isolated;
     caps.bulkMemory = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x05, 0x03, 0x01, 0x00, 0x01, 0x0a, 0x0d, 0x01, 0x0b, 0x00, 0x41, 0x00, 0x41, 0x00, 0x41, 0x00, 0xfc, 0x0b, 0x00, 0x0b]);
     caps.multiValue = await probe([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x06, 0x01, 0x60, 0x00, 0x02, 0x7f, 0x7f, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x08, 0x01, 0x06, 0x00, 0x41, 0x00, 0x41, 0x00, 0x0b]);
     if (typeof WebAssembly.Tag === 'function') caps.exceptions = true;
@@ -110,15 +113,19 @@ export async function detectGpu() {
     // WebGL fallback if WebGPU is missing or didn't provide vendor/description
     if (!vendor && !description) {
         try {
-            const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : null;
+            const canvas = typeof OffscreenCanvas !== 'undefined'
+                ? new OffscreenCanvas(1, 1)
+                : (typeof document !== 'undefined' ? document.createElement('canvas') : null);
             if (canvas) {
-                const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
                 if (gl) {
                     const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
                     if (debugInfo) {
                         vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || '';
                         description = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '';
                     }
+                    if (!vendor) vendor = gl.getParameter(gl.VENDOR) || '';
+                    if (!description) description = gl.getParameter(gl.RENDERER) || '';
                 }
             }
         } catch (err) {
@@ -134,30 +141,35 @@ export async function detectGpu() {
         else if (combined.includes('amd') || combined.includes('radeon')) normalizedVendor = 'amd';
         else if (combined.includes('intel')) normalizedVendor = 'intel';
         else if (combined.includes('qualcomm') || combined.includes('adreno')) normalizedVendor = 'qualcomm';
+        else if (combined.includes('mali') || combined.includes('arm')) normalizedVendor = 'arm';
+        else if (combined.includes('xclipse') || combined.includes('samsung')) normalizedVendor = 'samsung';
+        else if (combined.includes('powervr') || combined.includes('imagination')) normalizedVendor = 'imagination';
         else if (combined.includes('apple')) normalizedVendor = 'apple';
     }
 
     const combinedAll = (description + ' ' + device + ' ' + architecture + ' ' + normalizedVendor).toLowerCase();
     const isIntelIntegrated = normalizedVendor === 'intel' && !combinedAll.includes('arc');
     const isAmdIntegrated = (combinedAll.includes('radeon(tm)') || combinedAll.includes('vega') || combinedAll.includes('radeon graphics')) && !combinedAll.includes('rx ');
-    const isIntegrated = isIntelIntegrated || isAmdIntegrated || combinedAll.includes('mali') || combinedAll.includes('adreno');
+    const isIntegrated = isIntelIntegrated || isAmdIntegrated || combinedAll.includes('mali') || combinedAll.includes('adreno') || combinedAll.includes('powervr') || combinedAll.includes('apple gpu');
 
-    const isFallback = !!(adapter && adapter.isFallbackAdapter);
+    const isFallback = !!(adapter && (adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter));
     const maxStorageMB = adapter ? (adapter.limits?.maxStorageBufferBindingSize || 0) / (1024 * 1024) : 0;
     const maxBufferMB = adapter ? (adapter.limits?.maxBufferSize || 0) / (1024 * 1024) : 0;
     const featureList = adapter && adapter.features ? [...adapter.features] : [];
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : null;
 
     if (isFallback || !adapter) {
         return {
             hasGpu: false, vendor: normalizedVendor, architecture, device, description,
-            isFallback, isIntegrated: false, maxStorageMB, maxBufferMB, features: featureList, browserInfo, reason: 'No GPU or software fallback'
+            isFallback, isIntegrated: false, maxStorageMB, maxBufferMB, features: featureList,
+            browserInfo, cores, reason: 'No GPU or software fallback'
         };
     }
 
     return {
         hasGpu: true, vendor: normalizedVendor, architecture, device, description,
         isFallback, isIntegrated, maxStorageMB, maxBufferMB,
-        features: featureList, browserInfo, reason: isIntegrated ? 'Integrated GPU detected' : 'GPU detected'
+        features: featureList, browserInfo, cores, reason: isIntegrated ? 'Integrated GPU detected' : 'Dedicated GPU detected'
     };
 }
 

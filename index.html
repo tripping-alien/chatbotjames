@@ -501,11 +501,15 @@
                                 id="hwGpuStorage">—</span></div>
                     </div>
 
-                    <div class="hw-section-title">Browser &amp; Engine</div>
+                    <div class="hw-section-title">Browser &amp; Device</div>
                     <div class="hw-kv-list" id="browserDetailsList">
                         <div class="hw-kv"><span class="hw-k">Browser</span><span class="hw-v" id="hwBrowser">—</span>
                         </div>
                         <div class="hw-kv"><span class="hw-k">Engine</span><span class="hw-v" id="hwEngine">—</span>
+                        </div>
+                        <div class="hw-kv"><span class="hw-k">Device RAM</span><span class="hw-v" id="hwDeviceRam">—</span>
+                        </div>
+                        <div class="hw-kv"><span class="hw-k">CPU Cores</span><span class="hw-v" id="hwCpuCores">—</span>
                         </div>
                     </div>
                 </div>
@@ -663,24 +667,42 @@
         </div>
     </div>
 
-    <!-- Notes Panel -->
+    <!-- User's Book (cmd-notepad style personalization memory) -->
     <div id="notesPanelOverlay" class="model-panel-overlay"></div>
-    <div id="notesPanel" class="model-panel notes-panel" role="dialog" aria-modal="true" aria-label="Memory Notes">
-        <div class="model-panel-header">
-            <h2>🧠 JAMES Memory</h2>
-            <button id="notesPanelClose" class="icon-btn" aria-label="Close">✕</button>
+    <div id="notesPanel" class="model-panel notes-panel book-panel" role="dialog" aria-modal="true" aria-label="User's Book Memory">
+        <div class="model-panel-header book-titlebar">
+            <div class="book-title-group">
+                <h2>📓 C:\JAMES\USERBOOK.TXT</h2>
+                <span id="bookBridgeBadge" class="book-badge">LOCAL ENCRYPTED</span>
+            </div>
+            <button id="notesPanelClose" class="icon-btn" aria-label="Close User's Book">✕</button>
         </div>
-        <div class="notes-panel-description">
-            JAMES silently saves facts about you as you chat — your name, preferences, and anything useful for
-            personalization. Notes are <strong>🔒 stored encrypted</strong> on your device only.
+        <div class="book-toolbar">
+            <div class="book-mode-switch" role="group" aria-label="View mode">
+                <button type="button" id="bookModeListBtn" class="book-tool-btn active" aria-pressed="true">LIST</button>
+                <button type="button" id="bookModeEditBtn" class="book-tool-btn" aria-pressed="false">NOTEPAD</button>
+            </div>
+            <input id="bookSearchInput" class="book-search-input" type="search" placeholder="Filter entries…" aria-label="Filter memory entries" />
+            <button type="button" id="bookSaveBtn" class="book-tool-btn book-save-btn" hidden>SAVE</button>
+            <button type="button" id="bookExportBtn" class="book-tool-btn">EXPORT</button>
         </div>
-        <div id="notesList" class="notes-list">
-            <p class="notes-empty">🤔 JAMES hasn't saved any notes about you yet.<br><small>Notes are saved
-                    automatically
-                    as you chat.</small></p>
+        <div class="notes-panel-description book-subtitle">
+            Personalization memory used in chats. One fact per line in <strong>NOTEPAD</strong> mode, or run commands below (try <code>help</code>).
         </div>
-        <div class="model-panel-footer" style="justify-content: flex-end;">
-            <button id="notesClearBtn" class="apply-model-btn notes-clear-btn">🗑️ Clear All Memory</button>
+        <div id="notesList" class="notes-list book-list">
+            <p class="notes-empty">USERBOOK.TXT is empty. Add a note below, switch to Notepad mode, or chat with JAMES.</p>
+        </div>
+        <div id="bookEditorWrap" class="book-editor-wrap" hidden>
+            <textarea id="bookEditorTextarea" class="book-editor-textarea" spellcheck="false" aria-label="User's Book notepad editor" placeholder="Name: Andrey&#10;Prefers short, direct answers&#10;Working on Android and web apps"></textarea>
+        </div>
+        <div class="book-cmd-bar">
+            <label for="bookCmdInput" class="book-cmd-prompt">BOOK&gt;</label>
+            <input id="bookCmdInput" class="book-cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="add Prefers dark mode  |  help" />
+        </div>
+        <div class="model-panel-footer book-statusbar">
+            <span id="bookStatusText" class="book-status-text" aria-live="polite">READY</span>
+            <span id="bookMetaCount" class="book-meta-count">0 ENTRIES · 0B</span>
+            <button id="notesClearBtn" class="book-tool-btn notes-clear-btn">CLEAR</button>
         </div>
     </div>
 

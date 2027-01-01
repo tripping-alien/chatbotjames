@@ -86,6 +86,9 @@ class WorkerController {
 
         if (!this.isCloudActive()) {
             this.ensureLocalWorker().postMessage({ type: 'init', lastPresetId: _lastPreset || null, lastPresetObj: lastPresetObj || null, screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
+        } else {
+            // Still detect GPU, RAM & WebAssembly caps on startup when Cloud API is active
+            this.ensureLocalWorker().postMessage({ type: 'detect-hardware', screenWidth: window.screen?.width, maxTouchPoints: navigator.maxTouchPoints });
         }
         this.toolsWorker.postMessage({ type: 'init', lastPresetId: _lastPreset || null });
         if (!deferPython) {

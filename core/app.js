@@ -24,6 +24,7 @@ import { smallTalk } from '../nlp/smalltalk.js';
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
 import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled, unlockAudio } from './audio-wakelock.js';
+import { setupUsersBook, refreshUsersBook, loadBookFromAndroid } from './users-book.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
     setupMessageRenderer,
@@ -861,7 +862,7 @@ function getMessagesWindow(messages) {
     const _isConstrained = isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated;
     const _isCloud      = workerController.isCloudActive();
     const _tierKey      = _isCloud
-        ? '3b'
+        ? 'cloud'
         : (_isLite
             ? 'lite'
             : ((_isGame || _isConstrained || _params < 3.0) ? 'compact' : _presetTierKey(_params)));
@@ -876,9 +877,9 @@ function getMessagesWindow(messages) {
     while (start < windowed.length && windowed[start].role !== 'user') start++;
     if (start > 0) windowed = windowed.slice(start);
 
-    // Re-truncate any tool results that may pre-date the 1500-char per-call cap.
-    // Stale oversized payloads (web search, fetch_page) are the main OOM cause.
-    const _MAX_TOOL_HIST_CHARS = 1500;
+    // Re-truncate any tool results that may pre-date the per-call cap.
+    // Cloud models accept much larger context than on-device ONNX runtimes.
+    const _MAX_TOOL_HIST_CHARS = _isCloud ? 8000 : 1500;
     windowed = windowed.map(m => {
         if (m.role === 'system' && typeof m.content === 'string' &&
             m.content.startsWith('[Tool Result:') &&
@@ -1968,6 +1969,15 @@ if (document.readyState === 'loading') {
             (await import('./chat-db.js')).migrateFromLocalStorage,
             (await import('./crypto-utils.js')).initEncryption
         );
+        if (!chatManager.userNotes || chatManager.userNotes.length === 0) {
+            const androidNotes = loadBookFromAndroid();
+            if (androidNotes.length > 0) {
+                const db = await import('./chat-db.js');
+                await Promise.all(androidNotes.map(n => db.dbSaveNote(n)));
+                chatManager.userNotes = androidNotes;
+                _updateNotesUI(androidNotes);
+            }
+        }
         import('../tools/tools-bridge.js').then(m => m.restoreActiveTimers()).catch(() => {});
         const rawLastId = safeLocalStorage.getItem('james-last-chat-id');
         const lastChat = rawLastId != null
@@ -2164,66 +2174,14 @@ function _showCopyToast() {
 }
 
 function _updateNotesUI(notes) {
-    const notesList = document.getElementById('notesList');
-    const btn = document.getElementById('notesBtn');
-
-    if (btn) {
-        btn.title = notes && notes.length > 0
-            ? `JAMES remembers ${notes.length} thing${notes.length !== 1 ? 's' : ''} about you`
-            : 'No memory notes yet';
-        btn.classList.toggle('notes-active', notes && notes.length > 0);
-    }
-
-    if (!notesList) return;
-
-    if (!notes || notes.length === 0) {
-        notesList.innerHTML = '<p class="notes-empty">JAMES hasn\'t saved any notes about you yet.<br><small>Notes are saved automatically as you chat.</small></p>';
-        return;
-    }
-
-    notesList.replaceChildren();
-    for (const note of notes) {
-        const item = document.createElement('div');
-        item.className = 'note-item';
-        item.style.cssText = 'padding:0.75rem;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;';
-
-        const bodyWrap = document.createElement('div');
-        bodyWrap.style.flex = '1';
-
-        const noteTextEl = document.createElement('div');
-        noteTextEl.style.cssText = 'font-size:0.9rem;line-height:1.4;';
-        noteTextEl.textContent = String(note?.text ?? '');
-
-        const timeEl = document.createElement('div');
-        timeEl.style.cssText = 'font-size:0.75rem;color:var(--text-muted);margin-top:0.3rem;';
-        timeEl.textContent = `Saved ${_fromNow(note?.timestamp)}`;
-
-        bodyWrap.appendChild(noteTextEl);
-        bodyWrap.appendChild(timeEl);
-
-        const delBtn = document.createElement('button');
-        delBtn.className = 'icon-btn';
-        delBtn.type = 'button';
-        delBtn.title = 'Delete Note';
-        delBtn.style.cssText = 'padding:4px;color:var(--error-color);';
-        delBtn.textContent = '🗑️';
-        delBtn.addEventListener('click', () => window._deleteNote(note?.id));
-
-        item.appendChild(bodyWrap);
-        item.appendChild(delBtn);
-        notesList.appendChild(item);
-    }
+    refreshUsersBook(notes);
 }
 window._deleteNote = async (id) => {
     await dbDeleteNote(id);
-    _updateNotesUI(await import('./chat-db.js').then(m => m.dbLoadNotes()));
+    const updated = await import('./chat-db.js').then(m => m.dbLoadNotes());
+    chatManager.userNotes = updated;
+    _updateNotesUI(updated);
 };
-document.getElementById('notesClearBtn')?.addEventListener('click', async () => {
-    if (confirm('Clear all notes?')) {
-        await dbClearNotes();
-        _updateNotesUI([]);
-    }
-});
 
 // ── Accessibility: Keep background inert while any modal is open ─────────────
 function _syncModalInert() {
@@ -2289,6 +2247,35 @@ function _setupNotesPanel() {
     btn.addEventListener('click', openPanel);
     overlay?.addEventListener('click', closePanel);
     closeBtn?.addEventListener('click', closePanel);
+
+    setupUsersBook({
+        formatTime: _fromNow,
+        onAddNote: async (text) => {
+            const db = await import('./chat-db.js');
+            const id = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `note-${Date.now()}`;
+            await db.dbSaveNote({ id, text, timestamp: Date.now() });
+            const updated = await db.dbLoadNotes();
+            chatManager.userNotes = updated;
+            _updateNotesUI(updated);
+        },
+        onDeleteNote: async (id) => {
+            await window._deleteNote(id);
+        },
+        onReplaceAll: async (nextNotes) => {
+            const db = await import('./chat-db.js');
+            await db.dbClearNotes();
+            await Promise.all(nextNotes.map(n => db.dbSaveNote(n)));
+            const updated = await db.dbLoadNotes();
+            chatManager.userNotes = updated;
+            _updateNotesUI(updated);
+        },
+        onClearAll: async () => {
+            await dbClearNotes();
+            chatManager.userNotes = [];
+            _updateNotesUI([]);
+        },
+        onClose: closePanel
+    });
 }
 _setupNotesPanel();
 

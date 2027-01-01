@@ -5,6 +5,7 @@ import {
     getProviderTemplate
 } from './model-config-utils.js';
 import { safeLocalStorage } from './chat-db.js';
+import { detectGpu, detectWasmCapabilities, getDeviceRamGB } from '../workers/worker-device-detect.js';
 
 const STORAGE_CUSTOM_MODELS = 'james-custom-models';
 const STORAGE_BYOK_CONFIG = 'james-byok-config';
@@ -274,10 +275,32 @@ export function setupModelPanel(options = {}) {
 
 let _modelPanelReturnFocus = null;
 
+let _hwDetectPromise = null;
+
+async function ensureHardwareDetected() {
+    if (_gpuInfo && _wasmCaps) return;
+    if (_hwDetectPromise) return _hwDetectPromise;
+    _hwDetectPromise = (async () => {
+        try {
+            const [gpuInfo, wasmCaps] = await Promise.all([detectGpu(), detectWasmCapabilities()]);
+            if (!_gpuInfo) _gpuInfo = gpuInfo;
+            if (!_wasmCaps) _wasmCaps = wasmCaps;
+            _deviceRamGB = getDeviceRamGB();
+            renderModelPanel();
+        } catch (_) {}
+    })();
+    try {
+        await _hwDetectPromise;
+    } finally {
+        _hwDetectPromise = null;
+    }
+}
+
 export function openModelPanel() {
     _modelPanelReturnFocus = document.activeElement;
     modelPanel?.classList.add('open');
     modelPanelOverlay?.classList.add('visible');
+    ensureHardwareDetected();
     refreshCacheStatus();
     renderSavedCustomList();
     requestAnimationFrame(() => {
@@ -362,18 +385,28 @@ export function renderModelPanel() {
     const badge = document.getElementById('gpuStatusBadge');
 
     if (_gpuInfo && card) {
-        const { hasGpu, vendor, maxStorageMB, reason, isFallback } = _gpuInfo;
+        const { hasGpu, vendor, maxStorageMB, reason, isFallback, isIntegrated } = _gpuInfo;
 
-        if (hasGpu) {
+        if (isCloudModeEnabled()) {
+            card.className = 'gpu-status-card gpu-ok';
+            if (icon) icon.textContent = '☁️';
+            if (title) title.textContent = 'Cloud API Active';
+            if (badge) badge.textContent = 'CLOUD';
+        } else if (hasGpu && isIntegrated) {
+            card.className = 'gpu-status-card gpu-warn';
+            if (icon) icon.textContent = '⚡';
+            if (title) title.textContent = 'Integrated GPU (WebGPU)';
+            if (badge) badge.textContent = 'iGPU';
+        } else if (hasGpu) {
             card.className = 'gpu-status-card gpu-ok';
             if (icon) icon.textContent = '🚀';
-            if (title) title.textContent = 'GPU Acceleration Available';
+            if (title) title.textContent = 'Dedicated GPU Available';
             if (badge) badge.textContent = 'WebGPU';
-        } else if (!navigator.gpu) {
+        } else if (typeof navigator === 'undefined' || !navigator.gpu) {
             card.className = 'gpu-status-card gpu-none';
-            if (icon) icon.textContent = '❌';
-            if (title) title.textContent = 'WebGPU Not Supported';
-            if (badge) badge.textContent = 'NO GPU';
+            if (icon) icon.textContent = '💻';
+            if (title) title.textContent = 'CPU Mode (No WebGPU)';
+            if (badge) badge.textContent = 'WASM';
         } else if (isFallback) {
             card.className = 'gpu-status-card gpu-warn';
             if (icon) icon.textContent = '⚠️';
@@ -381,15 +414,17 @@ export function renderModelPanel() {
             if (badge) badge.textContent = 'SW ONLY';
         } else {
             card.className = 'gpu-status-card gpu-warn';
-            if (icon) icon.textContent = '⚠️';
-            if (title) title.textContent = 'Integrated GPU — CPU Fallback';
+            if (icon) icon.textContent = '💻';
+            if (title) title.textContent = 'CPU Fallback (WASM)';
             if (badge) badge.textContent = 'CPU';
         }
 
         const vendorStr = vendor ? `Vendor: ${vendor}` : 'Vendor: hidden by browser';
         const bufStr = maxStorageMB ? ` · Buffer: ${maxStorageMB.toFixed(0)} MB` : '';
-        const ramStr = `Device RAM: ~${_deviceRamGB} GB`;
-        if (detail) detail.textContent = `${reason}\n${vendorStr}${bufStr} · ${ramStr}`;
+        const ramStr = `RAM: ~${_deviceRamGB} GB`;
+        const coreCount = _gpuInfo.cores || (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null);
+        const coreStr = coreCount ? ` · ${coreCount} cores` : '';
+        if (detail) detail.textContent = `${reason}\n${vendorStr}${bufStr} · ${ramStr}${coreStr}`;
     }
 
     renderHardwareDetails();
@@ -559,7 +594,12 @@ export function renderHardwareDetails() {
         const b = _gpuInfo.browserInfo;
         const hwB = document.getElementById('hwBrowser');
         const hwE = document.getElementById('hwEngine');
+        const hwR = document.getElementById('hwDeviceRam');
+        const hwC = document.getElementById('hwCpuCores');
         if (hwB && b) hwB.textContent = b.browser !== 'Unknown' ? `${b.browser} ${b.version}`.trim() : '—';
         if (hwE && b) hwE.textContent = b.engine !== 'Unknown' ? b.engine : '—';
+        if (hwR) hwR.textContent = _deviceRamGB ? `~${_deviceRamGB} GB` : '—';
+        const coreCount = _gpuInfo.cores || (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null);
+        if (hwC) hwC.textContent = coreCount ? `${coreCount} logical` : '—';
     }
 }

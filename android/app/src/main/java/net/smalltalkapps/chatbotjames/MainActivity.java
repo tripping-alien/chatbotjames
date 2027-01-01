@@ -421,5 +421,66 @@ public class MainActivity extends AppCompatActivity {
                 android.util.Log.e("AndroidBridge", "Error posting notification: " + e.getMessage());
             }
         }
+
+        private static final String USER_BOOK_FILE = "users_book.json";
+        private static final int USER_BOOK_MAX_BYTES = 262144; // 256 KB safety cap
+
+        @JavascriptInterface
+        public synchronized boolean saveUserBook(String json) {
+            if (context == null || json == null) return false;
+            byte[] data = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (data.length > USER_BOOK_MAX_BYTES) return false;
+            try {
+                java.io.File out = new java.io.File(context.getFilesDir(), USER_BOOK_FILE);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out, false)) {
+                    fos.write(data);
+                    fos.flush();
+                }
+                return true;
+            } catch (Exception e) {
+                android.util.Log.e("AndroidBridge", "Error saving User's Book: " + e.getMessage());
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized String loadUserBook() {
+            if (context == null) return "";
+            java.io.File in = new java.io.File(context.getFilesDir(), USER_BOOK_FILE);
+            if (!in.exists() || !in.isFile() || in.length() > USER_BOOK_MAX_BYTES) return "";
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(in)) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = fis.read(buf)) != -1) {
+                    bos.write(buf, 0, n);
+                }
+                return bos.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            } catch (Exception e) {
+                android.util.Log.e("AndroidBridge", "Error loading User's Book: " + e.getMessage());
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean shareUserBook(String text) {
+            if (context == null || text == null || text.trim().isEmpty()) return false;
+            try {
+                String safeText = text.length() > USER_BOOK_MAX_BYTES ? text.substring(0, USER_BOOK_MAX_BYTES) : text;
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("text/plain");
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, "JAMES User's Book");
+                sendIntent.putExtra(Intent.EXTRA_TEXT, safeText);
+                Intent chooser = Intent.createChooser(sendIntent, "Export User's Book");
+                if (!(context instanceof Activity)) {
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                context.startActivity(chooser);
+                return true;
+            } catch (Exception e) {
+                android.util.Log.e("AndroidBridge", "Error sharing User's Book: " + e.getMessage());
+                return false;
+            }
+        }
     }
 }

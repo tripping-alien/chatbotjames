@@ -186,5 +186,47 @@ check('audio-wakelock.js exposes repeating alarm controls and sw.js handles noti
     assert(appSrc.includes('unlockAudio()'));
 });
 
+console.log('\n--- Tasks #1-#4: User\'s Book, Cloud History, Hardware Detect & Model Panel ---');
+
+import { formatBookLines, parseBookLines, runBookCommand } from '../core/users-book.js';
+import { CONFIG } from '../core/config.js';
+const modelPanelSrc = fs.readFileSync(new URL('../core/model-panel.js', import.meta.url), 'utf8');
+const detectSrc = fs.readFileSync(new URL('../workers/worker-device-detect.js', import.meta.url), 'utf8');
+const javaSrc = fs.readFileSync(new URL('../android/app/src/main/java/net/smalltalkapps/chatbotjames/MainActivity.java', import.meta.url), 'utf8');
+
+check('User\'s Book helpers parse, deduplicate, format, and handle cmd commands', () => {
+    const parsed = parseBookLines('- Name: Andrey\nPrefers short answers\nname: andrey\n\nUses Android', []);
+    assert.strictEqual(parsed.length, 3);
+    assert.strictEqual(formatBookLines(parsed), 'Name: Andrey\nPrefers short answers\nUses Android');
+    assert.strictEqual(runBookCommand('add Loves physics').action, 'add');
+    assert.strictEqual(runBookCommand('del 2').index, 1);
+    assert.strictEqual(runBookCommand('edit').mode, 'notepad');
+    assert.strictEqual(runBookCommand('export').action, 'export');
+    assert.strictEqual(runBookCommand('exit').action, 'close');
+    assert.strictEqual(runBookCommand('bogus').action, 'error');
+});
+
+check('Android MainActivity bridge exposes saveUserBook, loadUserBook, and shareUserBook', () => {
+    assert(javaSrc.includes('public synchronized boolean saveUserBook('));
+    assert(javaSrc.includes('public synchronized String loadUserBook()'));
+    assert(javaSrc.includes('public boolean shareUserBook('));
+});
+
+check('Cloud API uses expanded cloud tier history budget and larger tool cap', () => {
+    assert(CONFIG.tiers.cloud.maxHistory >= 100);
+    assert(CONFIG.tiers.cloud.contextLimit >= 64000);
+    assert(appSrc.includes("? 'cloud'"));
+    assert(appSrc.includes('_isCloud ? 8000 : 1500'));
+});
+
+check('Hardware detection runs even in Cloud API mode with main-thread & WebGL fallbacks', () => {
+    assert(wcSrc.includes("type: 'detect-hardware'"));
+    assert(modelPanelSrc.includes('ensureHardwareDetected()'));
+    assert(modelPanelSrc.includes('Integrated GPU (WebGPU)'));
+    assert(detectSrc.includes("document.createElement('canvas')"));
+    assert(detectSrc.includes('adapter.info?.isFallbackAdapter'));
+    assert(detectSrc.includes('crossOriginIsolated'));
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
