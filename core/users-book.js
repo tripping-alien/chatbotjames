@@ -72,6 +72,21 @@ export function parseBookLines(rawText, existingNotes = []) {
     return result;
 }
 
+export function parseImportedBook(rawText, existingNotes = []) {
+    const cleanedLines = String(rawText ?? '')
+        .split(/\r?\n/)
+        .filter((line, idx) => {
+            const trimmed = line.trim();
+            if (idx === 0 && /^#\s*JAMES AI/i.test(trimmed)) return false;
+            if (trimmed === '(empty)') return false;
+            return true;
+        })
+        .join('\n');
+    const existingText = formatBookLines(existingNotes);
+    const mergedText = existingText ? `${existingText}\n${cleanedLines}` : cleanedLines;
+    return parseBookLines(mergedText, existingNotes);
+}
+
 export function runBookCommand(rawInput) {
     const input = String(rawInput ?? '').trim();
     if (!input) return { action: 'noop', output: '' };
@@ -84,7 +99,7 @@ export function runBookCommand(rawInput) {
         case '?':
             return {
                 action: 'help',
-                output: 'CMDS: help | ls | add <text> | find <q> | del <#> | edit | list | export | clear | exit'
+                output: 'CMDS: help | ls | add <text> | find <q> | del <#> | edit | list | export | import | clear | exit'
             };
         case 'ls':
         case 'dir':
@@ -115,6 +130,9 @@ export function runBookCommand(rawInput) {
         case 'export':
         case 'backup':
             return { action: 'export', output: 'EXPORTING USERBOOK.TXT…' };
+        case 'import':
+        case 'restore':
+            return { action: 'import', output: 'SELECT USERBOOK.TXT…' };
         case 'clear':
         case 'cls':
             return { action: 'clear', output: '' };
@@ -327,6 +345,8 @@ export function setupUsersBook(options = {}) {
     const modeEditBtn = document.getElementById('bookModeEditBtn');
     const saveBtn = document.getElementById('bookSaveBtn');
     const exportBtn = document.getElementById('bookExportBtn');
+    const importBtn = document.getElementById('bookImportBtn');
+    const importInput = document.getElementById('bookImportInput');
     const clearBtn = document.getElementById('notesClearBtn');
 
     const saveEditor = async () => {
@@ -369,6 +389,27 @@ export function setupUsersBook(options = {}) {
 
     saveBtn?.addEventListener('click', saveEditor);
     exportBtn?.addEventListener('click', _exportBook);
+    importBtn?.addEventListener('click', () => importInput?.click());
+    importInput?.addEventListener('change', async () => {
+        const file = importInput.files?.[0];
+        importInput.value = '';
+        if (!file || !_state.onReplaceAll) return;
+        if (file.size > 262144) {
+            _setStatus('FILE TOO LARGE (MAX 256 KB)', true);
+            return;
+        }
+        try {
+            const raw = await file.text();
+            const prevCount = _state.notes.length;
+            const merged = parseImportedBook(raw, _state.notes);
+            const added = Math.max(0, merged.length - prevCount);
+            _state.dirty = false;
+            await _state.onReplaceAll(merged);
+            _setStatus(added > 0 ? `IMPORTED ${added} NEW ${added === 1 ? 'ENTRY' : 'ENTRIES'}` : 'NO NEW ENTRIES TO IMPORT');
+        } catch (_) {
+            _setStatus('IMPORT FAILED', true);
+        }
+    });
 
     searchInput?.addEventListener('input', () => {
         _state.filter = searchInput.value;
@@ -421,6 +462,9 @@ export function setupUsersBook(options = {}) {
             _setStatus(`DELETED #${res.index + 1}`);
         } else if (res.action === 'export') {
             _exportBook();
+        } else if (res.action === 'import') {
+            importInput?.click();
+            _setStatus(res.output);
         } else if (res.action === 'clear' && _state.onClearAll) {
             if (confirm("Clear all entries in User's Book?")) {
                 await _state.onClearAll();

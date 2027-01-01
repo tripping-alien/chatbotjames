@@ -2069,6 +2069,7 @@ a:hover {
 }
  
 .copy-msg-btn,
+.speak-msg-btn,
 .assistant-msg-container .regen-msg-btn {
     position: absolute;
     top: 8px;
@@ -2107,12 +2108,19 @@ a:hover {
 }
 
 .copy-msg-btn:hover,
+.speak-msg-btn:hover,
 .regen-msg-btn:hover {
     opacity: 1 !important;
     background: rgba(255,255,255,0.22);
 }
 
+.speak-msg-btn.speaking {
+    opacity: 1 !important;
+    background: rgba(0, 243, 255, 0.25);
+}
+
 [data-theme="light"] .copy-msg-btn,
+[data-theme="light"] .speak-msg-btn,
 [data-theme="light"] .assistant-msg-container .regen-msg-btn,
 [data-theme="light"] .user-msg-container .regen-msg-btn,
 [data-theme="light"] .edit-msg-btn {
@@ -2121,6 +2129,7 @@ a:hover {
 }
 
 [data-theme="light"] .copy-msg-btn:hover,
+[data-theme="light"] .speak-msg-btn:hover,
 [data-theme="light"] .regen-msg-btn:hover,
 [data-theme="light"] .edit-msg-btn:hover {
     background: rgba(109, 40, 217, 0.16);

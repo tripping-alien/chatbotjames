@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { isTtsSupported, speakText, stopSpeech } from './audio-wakelock.js';
 import { marked } from 'https://esm.sh/marked@18.1.1';
 import DOMPurify from 'https://esm.sh/dompurify@3.2.4';
 
@@ -301,6 +302,48 @@ function _makeRegenButton() {
     return btn;
 }
 
+function _makeSpeakButton(text, isLastAssistant = false) {
+    if (!isTtsSupported()) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'speak-msg-btn';
+    btn.style.right = isLastAssistant ? '68px' : '38px';
+    btn.innerHTML = '🔊';
+    btn.title = 'Read aloud';
+    btn.setAttribute('aria-label', 'Read message aloud');
+    btn.onclick = () => {
+        if (btn.classList.contains('speaking')) {
+            stopSpeech();
+            btn.classList.remove('speaking');
+            btn.title = 'Read aloud';
+            btn.setAttribute('aria-label', 'Read message aloud');
+            return;
+        }
+        document.querySelectorAll('.speak-msg-btn.speaking').forEach((el) => {
+            el.classList.remove('speaking');
+            el.title = 'Read aloud';
+            el.setAttribute('aria-label', 'Read message aloud');
+        });
+        btn.classList.add('speaking');
+        btn.title = 'Stop reading';
+        btn.setAttribute('aria-label', 'Stop reading message aloud');
+        const started = speakText(text, {
+            force: true,
+            onEnd: () => {
+                btn.classList.remove('speaking');
+                btn.title = 'Read aloud';
+                btn.setAttribute('aria-label', 'Read message aloud');
+            }
+        });
+        if (!started) {
+            btn.classList.remove('speaking');
+            btn.title = 'Read aloud';
+            btn.setAttribute('aria-label', 'Read message aloud');
+        }
+    };
+    return btn;
+}
+
 export function updateLiveBubble(text, targetId, force = false) {
     const chatLog = document.getElementById('chatLog');
     if (!chatLog) return;
@@ -381,9 +424,12 @@ export function updateLiveBubble(text, targetId, force = false) {
 
         // Remove any previous regenerate buttons so only the newest final message carries it
         chatLog.querySelectorAll('.regen-msg-btn').forEach(el => el.remove());
+        chatLog.querySelectorAll('.speak-msg-btn').forEach(el => { el.style.right = '38px'; });
 
-        // Add regenerate + copy buttons
+        // Add regenerate + read aloud + copy buttons
         container.appendChild(_makeRegenButton());
+        const speakBtn = _makeSpeakButton(text, true);
+        if (speakBtn) container.appendChild(speakBtn);
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'copy-msg-btn';
@@ -616,6 +662,8 @@ export function createMessageElement(msg, historyIdx = -1, isLastAssistant = fal
         if (isLastAssistant) {
             container.appendChild(_makeRegenButton());
         }
+        const speakBtn = _makeSpeakButton(msg.content, isLastAssistant);
+        if (speakBtn) container.appendChild(speakBtn);
         container.appendChild(copyBtn);
 
 

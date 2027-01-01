@@ -1,4 +1,4 @@
-const CACHE_NAME = 'JAMES-v5.44';
+const CACHE_NAME = 'JAMES-v5.45';
 
 // Only cache truly static assets - NOT external CDNs that break offline installs
 const STATIC_ASSETS = [];
@@ -61,19 +61,25 @@ const NETWORK_FIRST = [
     '/tools/maps.js',
     '/tools/utils.js',
     '/core/webgl-bg.js',
-    'index.html',
-    'style.css',
-    'manifest.json',
+    '/index.html',
+    '/style.css',
+    '/manifest.json',
     '/assets/favicon.ico',
     '/assets/icon-192.png',
     '/assets/icon-512.png',
-    '/assets/apple-touch-icon.png'
+    '/assets/apple-touch-icon.png',
+    '/assets/preview.png'
 ];
 
-// Install: pre-cache static assets and app files for offline compliance
+// Install: resiliently pre-cache static assets and app files so a single flaky asset doesn't abort offline install
 self.addEventListener('install', (e) => {
+    const urls = [...STATIC_ASSETS, ...NETWORK_FIRST];
     e.waitUntil(
-        caches.open(CACHE_NAME).then(c => c.addAll([...STATIC_ASSETS, ...NETWORK_FIRST]))
+        caches.open(CACHE_NAME).then(c =>
+            Promise.allSettled(
+                urls.map(u => c.add(u).catch(err => console.warn('[SW] Pre-cache skipped:', u, err?.message || err)))
+            )
+        )
     );
     self.skipWaiting();
 });
@@ -200,8 +206,11 @@ self.addEventListener('fetch', (event) => {
                 const cached = await caches.match(event.request, { ignoreSearch: true });
                 if (cached) return cached;
                 
-                // If this is a navigation request and we have no cache, return the offline fallback
+                // If this is a navigation request and we have no exact cache, fall back to cached app shell
                 if (event.request.mode === 'navigate') {
+                    const shell = (await caches.match('/index.html', { ignoreSearch: true }))
+                        || (await caches.match('/', { ignoreSearch: true }));
+                    if (shell) return shell;
                     return new Response(
                         `<!DOCTYPE html>
                         <html lang="en">

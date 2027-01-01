@@ -286,5 +286,49 @@ check('app.js dismisses keyboard on sendMessage for mobile/TV, guards Escape foc
     assert(appSrc.includes('e.isComposing || e.keyCode === 229'), 'Enter handler must be IME-safe');
 });
 
+console.log('\n--- Features: Local TTS, User\'s Book Import & SW Offline Polish ---');
+
+import { stripMarkdownForSpeech, isTtsSupported, isTtsEnabled, setTtsEnabled } from '../core/audio-wakelock.js';
+import { parseImportedBook } from '../core/users-book.js';
+const indexHtmlSrc = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+check('stripMarkdownForSpeech removes think blocks, code blocks, HTML tags, and markdown syntax', () => {
+    const cleaned = stripMarkdownForSpeech('<think>secret</think>Hello **world**! See [docs](https://example.com) and `x=1`.\n```js\nconsole.log(1)\n```');
+    assert.strictEqual(cleaned, 'Hello world! See docs and x=1. code snippet');
+    assert.strictEqual(isTtsSupported(), false);
+    setTtsEnabled(true);
+    assert.strictEqual(isTtsEnabled(), true);
+    setTtsEnabled(false);
+    assert.strictEqual(isTtsEnabled(), false);
+});
+
+check('index.html and app/renderer wire local TTS toggle and per-message Read Aloud button', () => {
+    assert(indexHtmlSrc.includes('id="ttsToggleBtn"'));
+    assert(appSrc.includes("getElementById('ttsToggleBtn')"));
+    assert(appSrc.includes('if (isTtsEnabled()) speakText(message)'));
+    assert(rendererSrc.includes('function _makeSpeakButton('));
+});
+
+check('parseImportedBook strips export header, skips (empty), merges & deduplicates entries', () => {
+    const existing = [{ id: '1', text: 'Name: Andrey', timestamp: 100 }];
+    const exported = '# JAMES AI — USERBOOK.TXT (2 entries)\n\nName: Andrey\n- Likes sci-fi\n(empty)\n';
+    const merged = parseImportedBook(exported, existing);
+    assert.strictEqual(merged.length, 2);
+    assert.strictEqual(merged[0].id, '1');
+    assert.strictEqual(merged[1].text, 'Likes sci-fi');
+    assert.strictEqual(runBookCommand('import').action, 'import');
+    assert(indexHtmlSrc.includes('id="bookImportBtn"'));
+    assert(indexHtmlSrc.includes('id="bookImportInput"'));
+});
+
+check('sw.js normalizes root paths, caches preview.png, uses resilient install, and falls back to cached shell', () => {
+    assert(swSrc.includes("'/index.html'"));
+    assert(swSrc.includes("'/style.css'"));
+    assert(swSrc.includes("'/manifest.json'"));
+    assert(swSrc.includes("'/assets/preview.png'"));
+    assert(swSrc.includes('Promise.allSettled('));
+    assert(swSrc.includes("caches.match('/index.html', { ignoreSearch: true })"));
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

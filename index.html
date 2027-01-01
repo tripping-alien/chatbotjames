@@ -401,6 +401,10 @@
                         aria-label="Toggle sound effects">
                         🔊
                     </button>
+                    <button id="ttsToggleBtn" class="icon-btn" title="Enable voice read-aloud"
+                        aria-label="Toggle voice read-aloud" aria-pressed="false">
+                        🔕
+                    </button>
                     <button id="themeToggleBtn" class="icon-btn" title="Toggle light/dark theme"
                         aria-label="Toggle light/dark theme">
                         ☀️
@@ -685,6 +689,8 @@
             <input id="bookSearchInput" class="book-search-input" type="search" placeholder="Filter entries…" aria-label="Filter memory entries" />
             <button type="button" id="bookSaveBtn" class="book-tool-btn book-save-btn" hidden>SAVE</button>
             <button type="button" id="bookExportBtn" class="book-tool-btn">EXPORT</button>
+            <button type="button" id="bookImportBtn" class="book-tool-btn">IMPORT</button>
+            <input type="file" id="bookImportInput" accept=".txt,text/plain" hidden aria-hidden="true" tabindex="-1" />
         </div>
         <div class="notes-panel-description book-subtitle">
             Personalization memory used in chats. One fact per line in <strong>NOTEPAD</strong> mode, or run commands below (try <code>help</code>).

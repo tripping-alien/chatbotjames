@@ -156,3 +156,64 @@ export function playGameBuffSound() {
     _playTone({ freq: 600, type: 'sine', gainPeak: 0.1, duration: 0.15 });
     setTimeout(() => _playTone({ freq: 880, type: 'sine', gainPeak: 0.15, duration: 0.2 }), 100);
 }
+
+// ─── Local Speech Synthesis (Web Speech API, zero external servers) ─────────
+let _ttsEnabled = false;
+
+export function isTtsSupported() {
+    return typeof window !== 'undefined'
+        && 'speechSynthesis' in window
+        && typeof window.SpeechSynthesisUtterance === 'function';
+}
+
+export function isTtsEnabled() {
+    return _ttsEnabled;
+}
+
+export function setTtsEnabled(enabled) {
+    _ttsEnabled = enabled === true || enabled === 'true';
+    if (!_ttsEnabled) stopSpeech();
+}
+
+export function stripMarkdownForSpeech(rawText) {
+    return String(rawText ?? '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
+        .replace(/```[\s\S]*?```/g, ' code snippet ')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+        .replace(/(\*\*|__|\*|_|~~)/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+export function stopSpeech() {
+    if (!isTtsSupported()) return;
+    try {
+        window.speechSynthesis.cancel();
+    } catch (_) { /* ignore */ }
+}
+
+export function speakText(rawText, { force = false, onEnd = null } = {}) {
+    if (!isTtsSupported()) return false;
+    if (!force && !_ttsEnabled) return false;
+    const cleaned = stripMarkdownForSpeech(rawText).slice(0, 4000);
+    if (!cleaned) return false;
+    try {
+        window.speechSynthesis.cancel();
+        const utter = new window.SpeechSynthesisUtterance(cleaned);
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        if (typeof onEnd === 'function') {
+            utter.onend = onEnd;
+            utter.onerror = onEnd;
+        }
+        window.speechSynthesis.speak(utter);
+        return true;
+    } catch (_) {
+        if (typeof onEnd === 'function') onEnd();
+        return false;
+    }
+}

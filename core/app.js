@@ -23,7 +23,19 @@ import { smallTalk } from '../nlp/smalltalk.js';
 
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
-import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled, unlockAudio } from './audio-wakelock.js';
+import {
+    playSendSound,
+    playDoneSound,
+    playReceiveSound,
+    isSoundEnabled,
+    setSoundEnabled,
+    unlockAudio,
+    isTtsSupported,
+    isTtsEnabled,
+    setTtsEnabled,
+    speakText,
+    stopSpeech
+} from './audio-wakelock.js';
 import { setupUsersBook, refreshUsersBook, loadBookFromAndroid, resolveNoteTarget } from './users-book.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
@@ -603,6 +615,7 @@ workerController.onComplete = (chatId, targetId, message) => {
         } else {
             updateLiveBubble(message, targetId, true);
             chatManager.chatHistory.push({ role: 'assistant', content: message });
+            if (isTtsEnabled()) speakText(message);
 
             if (gameController.activeGame) {
                 import('../games/game-logic.js').then(({ extractAIMove }) => {
@@ -1072,6 +1085,7 @@ function sendMessage(preExecutedMove = null) {
     if (isMobileDevice() || isTVDevice()) {
         uiManager.dismissKeyboard();
     }
+    stopSpeech();
     const filesToSend = [...attachmentManager.attachedFiles];
     attachmentManager.clearAttachments();
     chatManager.persistCurrentChat(() => gameController.getGameState());
@@ -1115,6 +1129,7 @@ function sendMessage(preExecutedMove = null) {
 }
 
 function handleStopGeneration() {
+    stopSpeech();
     const chatId = chatManager.currentChatId;
     const currentTargetId = workerController.activeGenerations.get(chatId);
     if (currentTargetId != null || hasAnyActiveGeneration() || globalState.isGeneratingUI) {
@@ -1957,6 +1972,31 @@ if (document.readyState === 'loading') {
                 safeLocalStorage.setItem('james-sound-enabled', String(next));
                 syncSoundBtn();
             });
+        }
+
+        // Local Speech Synthesis (TTS) toggle — zero servers, gracefully hidden if unsupported
+        const ttsBtn = document.getElementById('ttsToggleBtn');
+        if (ttsBtn) {
+            if (!isTtsSupported()) {
+                ttsBtn.hidden = true;
+            } else {
+                const savedTts = safeLocalStorage.getItem('james-tts-enabled');
+                setTtsEnabled(savedTts === 'true');
+                const syncTtsBtn = () => {
+                    const on = isTtsEnabled();
+                    ttsBtn.textContent = on ? '🗣️' : '🔕';
+                    ttsBtn.title = on ? 'Mute voice read-aloud' : 'Enable voice read-aloud';
+                    ttsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    ttsBtn.classList.toggle('tts-active', on);
+                };
+                syncTtsBtn();
+                ttsBtn.addEventListener('click', () => {
+                    const next = !isTtsEnabled();
+                    setTtsEnabled(next);
+                    safeLocalStorage.setItem('james-tts-enabled', String(next));
+                    syncTtsBtn();
+                });
+            }
         }
 
         uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));
