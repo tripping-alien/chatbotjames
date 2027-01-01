@@ -6,9 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JAMES AI Docs — Local Browser AI Tools &amp; WebGPU Guide</title>
     <meta name="description"
-        content="Complete documentation for JAMES AI: browser Python (Pyodide), live search, WebGPU/WASM models, offline PWA setup, and encrypted local chat storage.">
+        content="Complete documentation for JAMES AI: local WebGPU/WASM models, optional Cloud BYOK (128K context), User's Book, Python (Pyodide), live tools, and offline PWA.">
     <meta name="keywords"
-        content="JAMES AI documentation, retro terminal AI docs, hacker terminal AI guide, local AI chatbot docs, browser AI tools guide, in-browser Python Pyodide docs, WebGPU AI tutorial, offline AI assistant docs, AI web search tool, AI chess game docs, Llama 3.2 browser setup, zero-delay smalltalk, instant AI responses, WebGL hardware detection, Qwen2.5 browser, DeepSeek R1 browser, offline AI PWA install, private AI chat no server, encrypted IndexedDB chat history, open source AI chatbot MIT, free AI chatbot no account, ChatGPT alternative offline">
+        content="JAMES AI documentation, retro terminal AI docs, hacker terminal AI guide, local AI chatbot docs, browser AI tools guide, in-browser Python Pyodide docs, WebGPU AI tutorial, offline AI assistant docs, AI web search tool, AI chess game docs, Llama 3.2 browser setup, zero-delay smalltalk, instant AI responses, WebGL hardware detection, Qwen2.5 browser, DeepSeek R1 browser, Gemma 3 browser, User's Book memory, Cloud BYOK AI, offline AI PWA install, private AI chat no server, encrypted IndexedDB chat history, open source AI chatbot MIT, free AI chatbot no account, ChatGPT alternative offline">
     <meta name="author" content="SmallTalk Apps">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
@@ -21,7 +21,7 @@
     <link rel="canonical" href="https://chatbotjames.onrender.com/pages/docs.html">
     <meta property="og:title" content="JAMES AI Docs — Retro Terminal Local Browser AI | Tools & Models">
     <meta property="og:description"
-        content="Full guide to JAMES AI: in-browser Python, live web search, chess, WebGPU models (Llama, Qwen, DeepSeek), offline PWA, and encrypted local storage inside a retro terminal UI.">
+        content="Full guide to JAMES AI: local WebGPU/WASM models (Llama 3.2, Qwen2.5, DeepSeek R1, Gemma 3), optional Cloud BYOK, User's Book, Python, live tools, and offline PWA.">
     <meta property="og:image" content="https://chatbotjames.onrender.com/assets/preview.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -32,7 +32,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="JAMES AI Docs — Retro Terminal Local Browser AI | Tools & Models">
     <meta name="twitter:description"
-        content="Full documentation for JAMES AI: Python execution, web search, WebGPU models, offline PWA setup, and encrypted local history in a retro terminal UI.">
+        content="Full documentation for JAMES AI: WebGPU/WASM models, optional Cloud BYOK, User's Book, Python, web search, offline PWA, and encrypted local history.">
     <meta name="twitter:image" content="https://chatbotjames.onrender.com/assets/preview.png">
     <meta name="twitter:creator" content="@SmallTalkApps">
     <script type="application/ld+json">
@@ -40,14 +40,14 @@
       "@context": "https://schema.org",
       "@type": "TechArticle",
       "headline": "JAMES AI Documentation — Retro Terminal Local Browser AI Chatbot",
-      "description": "Complete reference for JAMES AI: all built-in tools (Python/Pyodide, web search, weather, Wikipedia, chess, checkers, unit converter, currency, password generator, UUID, ASCII art, color palette, timer, clipboard, base64, hash), zero-delay smalltalk handler, WebGPU and WASM model selection (Llama 3.2, Qwen2.5, DeepSeek R1, SmolLM2, Phi-3.5, Gemma 2), advanced hardware detection (WebGL fallback), offline PWA installation, and encrypted local storage architecture in a hacker terminal UI.",
+      "description": "Complete reference for JAMES AI: all built-in tools (Python/Pyodide eval_python/pip_install/python_reset, web search, fetch_page, weather, Wikipedia, chess, checkers, unit converter, 150+ currencies & timezones, password generator, UUID, ASCII art, color palette, persistent wall-clock timers, clipboard, base64, hash, User's Book encrypted memory CRUD, physics, relativity, linear algebra, differential equations), zero-delay smalltalk handler, WebGPU and WASM model selection (Llama 3.2, Qwen2.5, DeepSeek R1, SmolLM2, Phi-3.5, Gemma 3, TinyLlama, custom Hugging Face ONNX repos), optional Cloud API (BYOK with 128K context & 5-minute timeout), per-message Read Aloud (Web Speech API), smart sidebar chat titles, hardware detection (WASM memory64 & WebGL fallback), offline PWA installation, Android app, and encrypted IndexedDB storage architecture.",
       "url": "https://chatbotjames.onrender.com/pages/docs.html",
-      "keywords": "retro terminal AI docs, hacker terminal AI, local AI chatbot, browser AI tools, WebGPU LLM, in-browser Python, Pyodide, offline AI, private AI, Llama 3.2, zero-delay smalltalk, hardware detection",
-      "articleSection": "AI Tools, WebGPU Models, Privacy Architecture, Offline PWA",
+      "keywords": "retro terminal AI docs, hacker terminal AI, local AI chatbot, browser AI tools, WebGPU LLM, in-browser Python, Pyodide, offline AI, private AI, Llama 3.2, Gemma 3, User's Book, Cloud BYOK, zero-delay smalltalk, hardware detection",
+      "articleSection": "AI Tools, WebGPU Models, User's Book, Privacy Architecture, Offline PWA",
       "author": { "@type": "Organization", "name": "SmallTalk Apps", "url": "https://smalltalkapps.art/" },
       "publisher": { "@type": "Organization", "name": "SmallTalk Apps", "url": "https://smalltalkapps.art/" },
       "datePublished": "2026-01-01",
-      "dateModified": "2026-12-15",
+      "dateModified": "2027-01-01",
       "inLanguage": "en",
       "isAccessibleForFree": true,
       "about": [
@@ -602,7 +602,8 @@
             </div>
             <div class="sidebar-section">
                 <p class="sidebar-section-label">Using JAMES</p>
-                <a class="sidebar-link" href="#threads">Threads</a>
+                <a class="sidebar-link" href="#threads">Threads &amp; Read Aloud</a>
+                <a class="sidebar-link" href="#users-book">User&rsquo;s Book</a>
                 <a class="sidebar-link" href="#smalltalk">Smalltalk</a>
                 <a class="sidebar-link" href="#stop">Stop Generation</a>
                 <a class="sidebar-link" href="#python">Python Execution</a>
@@ -632,13 +633,13 @@
             </div>
             <section class="doc-section" id="overview">
                 <h2>Overview</h2>
-                <p>JAMES (Just A Machine, Engineered for Speech) is a browser-native AI chat interface. It runs a
-                    quantized language model entirely inside your browser using WebGPU or WASM — no server, no API, no
-                    data leaving your device.</p>
-                <p>Conversation state is persisted in IndexedDB. Model weights are cached by the browser after first
-                    download. Once cached, JAMES works completely offline.</p>
+                <p>JAMES (Just A Machine, Engineered for Speech) is a local-first AI chat interface. By default, it runs a
+                    quantized language model entirely inside your browser using WebGPU or WASM — no server, no account,
+                    and no data leaving your device unless you call an external tool or opt into Cloud BYOK (Bring Your Own Key).</p>
+                <p>Conversation state and User&rsquo;s Book memories are encrypted with <code>AES-256-GCM</code> in IndexedDB. Model weights are cached by the browser after first
+                    download. Once cached, JAMES works completely offline on desktop, mobile, TV, and as an optional <a href="https://play.google.com/store/apps/details?id=net.smalltalkapps.chatbotjames" target="_blank" rel="noopener">Android app on Google Play</a>.</p>
                 <div class="callout"><strong>Local inference means:</strong> every token is generated on your CPU or
-                    GPU. Response speed depends entirely on your hardware.</div>
+                    GPU. Response speed depends entirely on your hardware. You can also connect your own OpenAI-compatible or Anthropic API key in <strong>&#9881;&#65039; Model Settings</strong> for optional Cloud BYOK with a 128K context window and 200-message history.</div>
             </section>
             <section class="doc-section" id="loading">
                 <h2>Model Loading</h2>
@@ -654,28 +655,42 @@
             <section class="doc-section" id="backends">
                 <h2>Backends</h2>
                 <p>JAMES selects the best available execution path for your hardware and automatically falls back if a
-                    preferred backend is unavailable.</p>
+                    preferred backend is unavailable. Preset sizes and RAM requirements below reflect <code>workers/worker-presets.js</code>.</p>
                 <h3>WebGPU &mdash; primary (GPU)</h3>
-                <p>The preferred high-performance backend for Chrome/Edge with a compatible GPU. JAMES tries
-                    progressively larger models based on your available VRAM.</p>
+                <p>The preferred high-performance backend for Chrome/Edge with a compatible GPU. JAMES ranks eligible
+                    models against your VRAM/RAM budget (integrated GPUs are capped at 1.2 GB / 1.7B parameters to prevent hangs).</p>
                 <pre>GPU models (WebGPU / q4f16):
-  Qwen2.5 0.5B   &mdash; ~400 MB  (auto-select)
-  SmolLM2 1.7B   &mdash; ~950 MB  (auto-select)
-  Llama 3.2 1B   &mdash; ~750 MB  (auto-select)
-  Qwen2.5 1.5B   &mdash; ~950 MB  (auto-select)
-  Llama 3.2 3B   &mdash; ~2.1 GB  (auto-select)
-  Gemma 3 1B     &mdash; ~600 MB  (manual only)
-  DeepSeek-R1 1.5B &mdash; ~1 GB  (manual only)
-  Phi-3.5-mini 3.8B &mdash; ~2.2 GB (manual only)</pre>
+  Phi-3.5 Mini 3.8B  &mdash; ~2.2 GB  (8 GB RAM, manual)
+  Llama 3.2 3B       &mdash; ~2.1 GB  (6 GB RAM, auto-select)
+  Gemma 3 4B         &mdash; ~2.8 GB  (8 GB RAM, manual)
+  Qwen2.5 1.5B       &mdash; ~1.1 GB  (4 GB RAM, auto-select)
+  Gemma 3 1B         &mdash; ~800 MB  (3 GB RAM, manual)
+  SmolLM2 1.7B       &mdash; ~950 MB  (3 GB RAM, auto-select)
+  DeepSeek-R1 1.5B   &mdash; ~1.0 GB  (4 GB RAM, auto-select)
+  Llama 3.2 1B       &mdash; ~750 MB  (3 GB RAM, auto-select)
+  Qwen2.5 0.5B       &mdash; ~400 MB  (2 GB RAM, auto-select)</pre>
                 <h3>WASM &mdash; CPU fallback</h3>
                 <p>Used when WebGPU is unavailable. Slower but compatible with any modern browser.</p>
                 <pre>CPU models (WASM / q4 or q8):
-  Llama 3.2 1B   &mdash; ~650 MB
-  TinyLlama 1.1B &mdash; ~600 MB
-  Qwen2.5 0.5B   &mdash; ~400 MB
-  SmolLM2 1.7B   &mdash; ~950 MB</pre>
-                <div class="callout">You can manually pick any model via the <strong>&#9881;&#65039; Model
-                        Settings</strong> panel at the top-right of the terminal.</div>
+  Llama 3.2 1B       &mdash; ~650 MB  (2 GB RAM, auto-select)
+  Qwen2.5 1.5B       &mdash; ~900 MB  (3 GB RAM, auto-select)
+  TinyLlama 1.1B     &mdash; ~600 MB  (2 GB RAM, auto-select)
+  TinyLlama 1.1B q8  &mdash; ~1.1 GB  (3 GB RAM, auto-select)
+  Qwen2.5 0.5B       &mdash; ~400 MB  (1 GB RAM, auto-select)
+  SmolLM2 360M q8    &mdash; ~390 MB  (1 GB RAM, auto-select)
+  SmolLM2 1.7B       &mdash; ~950 MB  (3 GB RAM, manual)</pre>
+                <h3>Lite &mdash; constrained devices (WASM)</h3>
+                <p>Lightweight fallbacks used automatically on low-RAM or constrained devices for reliable cold starts.</p>
+                <pre>Lite models (WASM / q4 or q8):
+  SmolLM2 360M q4    &mdash; ~220 MB  (768 MB RAM)
+  SmolLM2 135M q8    &mdash; ~150 MB  (512 MB RAM)
+  SmolLM2 135M q4    &mdash; ~90 MB   (256 MB RAM)</pre>
+                <h3>Custom ONNX &amp; Optional Cloud BYOK</h3>
+                <ul>
+                    <li><strong>Custom Hugging Face Models:</strong> Add any compatible ONNX repository ID directly in Model Settings.</li>
+                    <li><strong>Cloud API (BYOK):</strong> Connect your own OpenAI-compatible or Anthropic API key directly from the browser (no proxy server). Cloud mode unlocks a <strong>128K context window</strong>, <strong>200-message history</strong>, <strong>8,192 max output tokens</strong>, and a <strong>5-minute streaming request timeout</strong>.</li>
+                </ul>
+                <div class="callout">You can manually pick any preset, add a custom Hugging Face ONNX repo, or configure Cloud BYOK via the <strong>&#9881;&#65039; Model Settings</strong> panel at the top-right of the terminal.</div>
             </section>
             <section class="doc-section" id="hardware">
                 <h2>Hardware &amp; WASM Diagnostics</h2>
@@ -693,15 +708,25 @@
                 <div class="callout">You can inspect your system's live capabilities anytime by opening <strong>&#9881;&#65039; Model Settings</strong> and expanding <strong>&#128269; Hardware &amp; WebAssembly Diagnostics</strong>.</div>
             </section>
             <section class="doc-section" id="threads">
-                <h2>Threads</h2>
+                <h2>Threads, Read Aloud &amp; Timers</h2>
                 <p>Each conversation is a thread in the sidebar. Threads represent independent context histories and are
-                    saved locally.</p>
+                    saved locally in encrypted IndexedDB.</p>
                 <ul>
                     <li>Click <strong>+ New Chat</strong> to start a fresh session.</li>
-                    <li>Thread titles are derived from the first user message.</li>
+                    <li><strong>Smart auto-titles:</strong> Thread titles automatically strip conversational filler, clean URLs, word-wrap cleanly at 38 characters, and replace bare greetings (such as &ldquo;hi&rdquo; or &ldquo;hello&rdquo;) once you send a real prompt.</li>
                     <li>Use the <strong>×</strong> button to delete a thread permanently.</li>
-                    <li>The active thread and its history are stored in <strong>IndexedDB</strong> and restored on revisit.</li>
+                    <li><strong>Per-message Read Aloud:</strong> Click the speaker button on any assistant message to read it aloud locally using the browser&rsquo;s Web Speech API (no auto-read; speech stops when you send a new message or press Stop).</li>
+                    <li><strong>Mobile &amp; TV keyboard behavior:</strong> On mobile and TV devices, the virtual keyboard automatically closes after sending a message and reopens only when you tap the message input.</li>
+                    <li><strong>Persistent wall-clock timers:</strong> Countdown timers track real wall-clock timestamps and trigger alarms/notifications even across tab reloads.</li>
                 </ul>
+            </section>
+            <section class="doc-section" id="users-book">
+                <h2>User&rsquo;s Book (Personalization Memory)</h2>
+                <p>User&rsquo;s Book is a built-in <code>cmd</code>-notepad style memory console for persistent facts about you. All entries are encrypted with <code>AES-256-GCM</code> inside <strong>IndexedDB</strong> on web (and synced via native storage inside the Android app) — nothing is written to a local disk file.</p>
+                <p>Open it manually from the <strong>Memory</strong> button to use the <code>BOOK&gt;</code> prompt:</p>
+                <pre>help | ls | add &lt;text&gt; | find &lt;query&gt; | del &lt;#&gt; | edit (Ctrl+S to save)
+list | export (.txt backup / Android share sheet) | import / restore | clear | exit</pre>
+                <div class="callout"><strong>Automatic AI management:</strong> During chat, JAMES silently maintains lasting facts using <code>write_note</code>, <code>edit_note</code>, <code>delete_note</code>, and <code>list_notes</code>. It is instructed never to store passwords, API keys, tokens, or transient requests.</div>
             </section>
             <section class="doc-section" id="smalltalk">
                 <h2>Smalltalk &amp; Instant Responses</h2>
@@ -720,28 +745,30 @@
             </section>
             <section class="doc-section" id="python">
                 <h2>Python Execution</h2>
-                <p>JAMES can execute Python code in-browser via Pyodide. Ask JAMES to run a Python calculation and it
-                    will use the <code>python</code> tool automatically:</p>
+                <p>JAMES runs a persistent in-browser Python REPL powered by <strong>Pyodide</strong> (CPython compiled to WebAssembly). Variables, functions, and imports survive across calls within the same conversation:</p>
                 <pre>```tool:run
-{"tool": "python", "params": {"code": "import math; print(math.factorial(20))"}}
+{"tool": "eval_python", "params": {"code": "import math\nprint(math.factorial(20))"}}
 ```</pre>
-                <p>Execution results are returned into the conversation and used to answer your query. Pyodide loads on
-                    first use; subsequent calls are instant.</p>
+                <ul>
+                    <li><code>eval_python(code)</code> — executes Python code and returns <code>stdout</code> (always use <code>print()</code> to output values).</li>
+                    <li><code>pip_install(packages)</code> — installs pure-Python PyPI packages via <code>micropip</code> into the live session before importing non-stdlib libraries.</li>
+                    <li><code>python_reset()</code> — wipes user-defined variables and imports to restore a clean session.</li>
+                </ul>
+                <p>When a script hits an <code>ImportError</code>, JAMES installs the missing package automatically with <code>pip_install</code> and retries. For other errors, it inspects the traceback and iterates autonomously (up to 5 attempts). Pyodide loads on first use; subsequent calls are instant.</p>
             </section>
             <section class="doc-section" id="tools">
                 <h2>Tool Reference</h2>
                 <p>JAMES uses model-driven tool calling. When you ask a question that needs live or external data, the
-                    model emits a tool call block, the app executes it, and feeds the result back to the model for a
-                    final answer:</p>
+                    model emits a fenced <code>tool:run</code> block containing a <strong>JSON object only</strong> (no XML). The app executes the tool and feeds the result back to the model for a final answer:</p>
                 <pre>```tool:run
 {"tool": "weather", "params": {"location": "Tel Aviv"}}
 ```</pre>
-                <p>Both <strong>JSON</strong> and <strong>XML</strong> formats are supported in addition to the legacy <code>key: value</code> format. The app auto-detects which format was used.</p>
+                <p>External tool outputs (from <code>web_search</code>, <code>fetch_page</code>, <code>wikipedia</code>, <code>clipboard</code>, and uploaded files) are treated as untrusted data to guard against prompt injection.</p>
                 <h3 id="tools-info">Information Tools</h3>
                 <div class="tool-grid">
                     <div class="tool-card"><span class="tool-name">weather</span>
                         <div class="tool-body">
-                            <p>Gets current weather conditions via Open-Meteo (no API key needed).</p>
+                            <p>Gets current weather conditions and forecast via Open-Meteo (no API key needed).</p>
                             <pre>{"tool": "weather", "params": {"location": "Tel Aviv"}}</pre>
                         </div>
                     </div>
@@ -753,43 +780,38 @@
                     </div>
                     <div class="tool-card"><span class="tool-name">currency</span>
                         <div class="tool-body">
-                            <p>Converts currency amounts via frankfurter.app.</p>
+                            <p>Converts live exchange rates via <code>api.frankfurter.dev</code>. Accepts ISO codes, symbols, or names across 150+ currencies.</p>
                             <pre>{"tool": "currency", "params": {"from": "USD", "to": "EUR", "amount": 100}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">time</span>
                         <div class="tool-body">
-                            <p>Returns current time for an IANA timezone.</p>
-                            <pre>time
-timezone: Asia/Jerusalem</pre>
+                            <p>Returns current time for <code>"local"</code>, an IANA timezone, or city/country names across 150+ regions.</p>
+                            <pre>{"tool": "time", "params": {"timezone": "Israel"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">date</span>
                         <div class="tool-body">
-                            <p>Date utilities: now, diff, convert, parse.</p>
-                            <pre>date
-action: diff, date: 2025-01-01, date2: 2026-01-01</pre>
+                            <p>Date utilities: <code>now</code>, <code>diff</code>, <code>convert</code>, and <code>parse</code> (use <code>YYYY-MM-DD</code>).</p>
+                            <pre>{"tool": "date", "params": {"action": "diff", "date": "2026-01-01", "date2": "2027-01-01"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">web_search</span>
                         <div class="tool-body">
-                            <p>Returns a live web search for a query.</p>
-                            <pre>web_search
-query: best local AI models 2025</pre>
+                            <p>Returns live web search results for a query.</p>
+                            <pre>{"tool": "web_search", "params": {"query": "best local AI models 2027"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">fetch_page</span>
                         <div class="tool-body">
-                            <p>Reads the full content of a specific webpage or URL.</p>
-                            <pre>fetch_page
-url: https://news.ycombinator.com</pre>
+                            <p>Reads a webpage using a tier-aware <code>maxChars</code> budget (Cloud 32K, desktop &ge;3B 12K, desktop &lt;3B 8K, constrained 4K, lite 2.5K) and sets <code>truncated: true</code> when shortened.</p>
+                            <pre>{"tool": "fetch_page", "params": {"url": "https://news.ycombinator.com"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">ip</span>
                         <div class="tool-body">
-                            <p>Looks up IP geolocation info.</p>
-                            <pre>ip
-target: self</pre>
+                            <p>Looks up IP geolocation info (pass <code>"self"</code> for your own).</p>
+                            <pre>{"tool": "ip", "params": {"target": "self"}}</pre>
                         </div>
                     </div>
                 </div>
@@ -797,122 +819,135 @@ target: self</pre>
                 <div class="tool-grid">
                     <div class="tool-card"><span class="tool-name">uuid</span>
                         <div class="tool-body">
-                            <p>Generates cryptographically secure UUIDs.</p>
-                            <pre>uuid
-count: 3</pre>
+                            <p>Generates cryptographically secure v4 UUIDs.</p>
+                            <pre>{"tool": "uuid", "params": {"count": 3}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">password</span>
                         <div class="tool-body">
                             <p>Creates strong random passwords.</p>
-                            <pre>password
-length: 24, count: 1, symbols: true</pre>
+                            <pre>{"tool": "password", "params": {"length": 24, "count": 1}}</pre>
                         </div>
                     </div>
 
                     <div class="tool-card"><span class="tool-name">timer</span>
                         <div class="tool-body">
-                            <p>Starts a countdown timer with a visible widget.</p>
-                            <pre>timer
-seconds: 1500, label: Pomodoro</pre>
+                            <p>Starts a persistent wall-clock countdown timer with an alarm and notification widget.</p>
+                            <pre>{"tool": "timer", "params": {"seconds": 1500, "label": "Pomodoro"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">calculator</span>
                         <div class="tool-body">
                             <p>Evaluates a math expression safely.</p>
-                            <pre>calculator
-expr: (12 * 8) / 3 + sqrt(144)</pre>
+                            <pre>{"tool": "calculator", "params": {"expression": "(12 * 8) / 3 + sqrt(144)"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">convert</span>
                         <div class="tool-body">
-                            <p>Converts units (length, weight, temperature, speed, etc.).</p>
-                            <pre>convert
-value: 100, from: km, to: miles</pre>
+                            <p>Converts units (length, weight, temperature, volume, speed, storage).</p>
+                            <pre>{"tool": "convert", "params": {"amount": 100, "from": "km", "to": "miles"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">base64</span>
                         <div class="tool-body">
                             <p>Encodes or decodes Base64 strings.</p>
-                            <pre>base64
-mode: encode, value: Hello World</pre>
+                            <pre>{"tool": "base64", "params": {"mode": "encode", "value": "Hello World"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">hash</span>
                         <div class="tool-body">
-                            <p>Hashes a string using SHA-256, SHA-512, or MD5.</p>
-                            <pre>hash
-algorithm: sha256, value: hello</pre>
+                            <p>Hashes a string via Web SubtleCrypto using <code>sha1</code>, <code>sha256</code>, or <code>sha512</code> (MD5 is not supported).</p>
+                            <pre>{"tool": "hash", "params": {"algorithm": "sha256", "value": "hello"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">color</span>
                         <div class="tool-body">
-                            <p>Converts between HEX, RGB, and HSL color formats.</p>
-                            <pre>color
-mode: hex2rgb, hex: #ff6b6b</pre>
+                            <p>Converts between HEX, RGB, HSL, HSV, and CMYK (modes: <code>"hex"</code> or <code>"rgb"</code>).</p>
+                            <pre>{"tool": "color", "params": {"mode": "hex", "hex": "#ff6b6b"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">random</span>
                         <div class="tool-body">
-                            <p>Generates random numbers, dice rolls, or coin flips.</p>
-                            <pre>random
-mode: dice, count: 2, sides: 6</pre>
+                            <p>Generates cryptographically random dice rolls, coin flips, or integer ranges.</p>
+                            <pre>{"tool": "random", "params": {"mode": "dice", "count": 2, "sides": 6}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">countdown</span>
                         <div class="tool-body">
-                            <p>Calculates time remaining to a target date.</p>
-                            <pre>countdown
-target: 2027-01-01</pre>
+                            <p>Calculates time remaining to a target date (<code>YYYY-MM-DD</code> or holiday name).</p>
+                            <pre>{"tool": "countdown", "params": {"target": "2027-12-25"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">ascii_art</span>
                         <div class="tool-body">
-                            <p>Generates ASCII art text.</p>
-                            <pre>ascii_art
-text: JAMES</pre>
+                            <p>Generates ASCII art text banners.</p>
+                            <pre>{"tool": "ascii_art", "params": {"text": "JAMES", "font": "standard"}}</pre>
                         </div>
                     </div>
-                    <div class="tool-card"><span class="tool-name">python</span>
+                    <div class="tool-card"><span class="tool-name">eval_python</span>
                         <div class="tool-body">
-                            <p>Runs Python code in Pyodide and returns stdout output.</p>
-                            <pre>python
-code: print('Hello from Python')</pre>
+                            <p>Runs Python code in the persistent Pyodide REPL and returns <code>stdout</code>.</p>
+                            <pre>{"tool": "eval_python", "params": {"code": "print('Hello from Python')"}}</pre>
+                        </div>
+                    </div>
+                    <div class="tool-card"><span class="tool-name">pip_install</span>
+                        <div class="tool-body">
+                            <p>Installs PyPI packages into the active Pyodide session via <code>micropip</code>.</p>
+                            <pre>{"tool": "pip_install", "params": {"packages": "numpy"}}</pre>
+                        </div>
+                    </div>
+                    <div class="tool-card"><span class="tool-name">python_reset</span>
+                        <div class="tool-body">
+                            <p>Clears all user-defined variables and imports from the Python REPL session.</p>
+                            <pre>{"tool": "python_reset", "params": {}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">palette</span>
                         <div class="tool-body">
                             <p>Generates color palettes from a base color.</p>
-                            <pre>palette
-base: #00ff41, scheme: triadic, count: 5</pre>
+                            <pre>{"tool": "palette", "params": {"base": "#00ff41", "scheme": "triadic", "count": 5}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">sprite</span>
                         <div class="tool-body">
                             <p>Procedurally generates 8-bit symmetrical pixel art (retro sprites) and renders them as SVGs.</p>
-                            <pre>sprite
-grid_size: 16, symmetry: both, color: random</pre>
+                            <pre>{"tool": "sprite", "params": {"grid_size": 16, "symmetry": "both", "color": "random"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">file</span>
                         <div class="tool-body">
-                            <p>Processes uploaded file content.</p>
-                            <pre>file
-filename: data.txt, content: ...</pre>
+                            <p>Processes uploaded file content locally.</p>
+                            <pre>{"tool": "file", "params": {"filename": "data.txt", "content": "..."}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">search</span>
                         <div class="tool-body">
                             <p>Searches a local Orama knowledge index seeded with JAMES documentation.</p>
-                            <pre>search
-query: browser inference</pre>
+                            <pre>{"tool": "search", "params": {"query": "browser inference"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">write_note</span>
                         <div class="tool-body">
-                            <p>Saves a personal fact about the user for future personalization. Runs silently and stores data in encrypted IndexedDB.</p>
-                            <pre>write_note
-note: User's name is Alex and they are 28 years old.</pre>
+                            <p>Silently adds a lasting user fact to User&rsquo;s Book in encrypted IndexedDB (plus native Android storage).</p>
+                            <pre>{"tool": "write_note", "params": {"note": "User's name is Alex"}}</pre>
+                        </div>
+                    </div>
+                    <div class="tool-card"><span class="tool-name">edit_note</span>
+                        <div class="tool-body">
+                            <p>Updates an existing User&rsquo;s Book entry by 1-based index or text match.</p>
+                            <pre>{"tool": "edit_note", "params": {"index": 1, "note": "User lives in Berlin"}}</pre>
+                        </div>
+                    </div>
+                    <div class="tool-card"><span class="tool-name">delete_note</span>
+                        <div class="tool-body">
+                            <p>Removes a User&rsquo;s Book entry by 1-based index or text match.</p>
+                            <pre>{"tool": "delete_note", "params": {"query": "job"}}</pre>
+                        </div>
+                    </div>
+                    <div class="tool-card"><span class="tool-name">list_notes</span>
+                        <div class="tool-body">
+                            <p>Lists all numbered entries currently stored in User&rsquo;s Book.</p>
+                            <pre>{"tool": "list_notes", "params": {}}</pre>
                         </div>
                     </div>
                 </div>
@@ -920,30 +955,26 @@ note: User's name is Alex and they are 28 years old.</pre>
                 <div class="tool-grid">
                     <div class="tool-card"><span class="tool-name">physics</span>
                         <div class="tool-body">
-                            <p>Calculates particle physics formulas (e.g. Compton scattering, de Broglie wavelength).</p>
-                            <pre>physics
-mode: compton, angle_deg: 90</pre>
+                            <p>Calculates particle physics formulas (energy-momentum, de Broglie, Lorentz, decay, Compton scattering, photoelectric effect). Pass flat parameters directly.</p>
+                            <pre>{"tool": "physics", "params": {"mode": "compton", "theta_deg": 90, "lambda_i_m": 1e-10}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">relativity</span>
                         <div class="tool-body">
-                            <p>Calculates special and general relativity parameters (time dilation, length contraction).</p>
-                            <pre>relativity
-mode: time_dilation, v: 200000000</pre>
+                            <p>Calculates special and general relativity parameters (time dilation, length contraction, velocity addition, Lorentz boost, Doppler, Schwarzschild radius).</p>
+                            <pre>{"tool": "relativity", "params": {"mode": "time_dilation", "beta": 0.8, "proper_time_s": 10}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">linalg</span>
                         <div class="tool-body">
-                            <p>Matrix solver for linear algebra (determinant, eigenvalues, inverse, systems of equations).</p>
-                            <pre>linalg
-mode: eigenvalues, A: [[1,2],[3,4]]</pre>
+                            <p>Matrix solver for linear algebra (multiply, determinant, eigenvalues, inverse, solve, transpose, rank, dot, cross, norm, trace).</p>
+                            <pre>{"tool": "linalg", "params": {"mode": "eigenvalues", "A": [[4, 1], [2, 3]]}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">diffeq</span>
                         <div class="tool-body">
-                            <p>Solves differential equations numerically or algebraically.</p>
-                            <pre>diffeq
-mode: euler, expr: x*y, x0: 0, y0: 1, xf: 1</pre>
+                            <p>Solves differential equations (<code>rk4</code>, <code>euler</code>, <code>second_order_const</code>, <code>linear_first_order</code>).</p>
+                            <pre>{"tool": "diffeq", "params": {"mode": "rk4", "f": "x*y", "x0": 0, "y0": 1, "x_end": 2, "steps": 100}}</pre>
                         </div>
                     </div>
                 </div>
@@ -952,13 +983,13 @@ mode: euler, expr: x*y, x0: 0, y0: 1, xf: 1</pre>
                     <div class="tool-card"><span class="tool-name">clipboard</span>
                         <div class="tool-body">
                             <p>Reads clipboard text (requires user permission).</p>
-                            <pre>clipboard</pre>
+                            <pre>{"tool": "clipboard", "params": {}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">location</span>
                         <div class="tool-body">
                             <p>Returns GPS coordinates (requires user permission).</p>
-                            <pre>location</pre>
+                            <pre>{"tool": "location", "params": {}}</pre>
                         </div>
                     </div>
                 </div>
@@ -969,20 +1000,16 @@ mode: euler, expr: x*y, x0: 0, y0: 1, xf: 1</pre>
                 <div class="tool-grid">
                     <div class="tool-card"><span class="tool-name">start_game</span>
                         <div class="tool-body">
-                            <p>Starts an interactive Chess or Checkers board inside the chat. JAMES plays as Black; you play as White by clicking pieces.</p>
-                            <pre>start_game
-game: chess</pre>
-                            <pre>start_game
-game: checkers</pre>
+                            <p>Starts an interactive Chess or Checkers board inside the chat. You play first as White; JAMES plays second as Black.</p>
+                            <pre>{"tool": "start_game", "params": {"game": "chess", "ai_color": "black"}}</pre>
+                            <pre>{"tool": "start_game", "params": {"game": "checkers", "ai_color": "black"}}</pre>
                         </div>
                     </div>
                     <div class="tool-card"><span class="tool-name">make_move</span>
                         <div class="tool-body">
-                            <p>Used internally by JAMES to play its own move after you move. Fires automatically — you do not call this directly.</p>
-                            <pre>make_move
-move: e5          &lt;!-- Chess SAN --&gt;</pre>
-                            <pre>make_move
-move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
+                            <p>Used automatically by JAMES to play its own move after you move (SAN for chess, numeric square notation for checkers).</p>
+                            <pre>{"tool": "make_move", "params": {"move": "e5"}}</pre>
+                            <pre>{"tool": "make_move", "params": {"move": "11-15"}}</pre>
                         </div>
                     </div>
                 </div>
@@ -996,26 +1023,28 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
                 </div>
                 <div class="arch-diagram">
                     <strong>Browser Main Thread</strong>
-                    <br>&rarr; app.js (UI &amp; State)
-                    <br>&rarr; tools/ (Modular Tool Routing, Maps &amp; Rules)
-                    <br><br><strong>Web Worker (worker.js &amp; worker-*.js)</strong>
-                    <br>&rarr; Inference, Prompts &amp; Hardware Detection
-                    <br>&rarr; Transformers.js (WebGPU / WASM)
-                    <br>&rarr; dayjs (Timezone &amp; Date Logic)
+                    <br>&rarr; core/app.js (UI, State &amp; Tool Result Budgeting)
+                    <br>&rarr; core/cloud-client.js (Optional Cloud BYOK Streaming, 5-min Timeout)
+                    <br>&rarr; core/users-book.js (cmd-notepad Memory &amp; Android Bridge)
+                    <br>&rarr; core/audio-wakelock.js (Web Speech Read Aloud &amp; Wake Lock)
+                    <br>&rarr; tools/ (Modular Tool Routing, 150+ Region Maps &amp; Rules)
+                    <br><br><strong>Web Workers</strong>
+                    <br>&rarr; workers/worker.js &amp; worker-*.js (Transformers.js WebGPU/WASM, Prompts &amp; Hardware Detection)
+                    <br>&rarr; workers/tools-worker.js (Live Tools, Math, Crypto &amp; Page Fetching)
+                    <br>&rarr; workers/python-worker.js (Persistent Pyodide REPL)
                     <br><br><strong>Storage &amp; Rendering</strong>
-                    <br>&rarr; chat-db.js (IndexedDB via <code>idb</code>)
-                    <br>&rarr; message-renderer.js (Markdown via <code>marked</code> &amp; <code>highlight.js</code>)
+                    <br>&rarr; core/chat-db.js &amp; crypto-utils.js (IndexedDB via <code>idb</code>, <code>AES-256-GCM</code> encrypted)
+                    <br>&rarr; core/message-renderer.js (Markdown via <code>marked</code>, <code>highlight.js</code> &amp; KaTeX)
                 </div>
-                <p>The application is modularized for efficiency: the worker layer (split into multiple specialized <code>worker-*.js</code> modules) owns inference, fast heuristic handlers (like Smalltalk), date/time logic (via <code>dayjs</code>), and robust cross-platform hardware detection. The main thread owns the UI, the Web Audio API sound engine, the smart Desktop Notifications engine, the modular tool routing system, rendering (enhanced by <code>highlight.js</code>), and unified storage (powered by <code>idb</code>). All dependencies are imported directly in the browser via ESM CDNs, removing the need for a complex build step. The frontend architecture is 100% Vanilla JS, optimized for performance without framework overhead.
+                <p>The application is modularized for efficiency: specialized workers own inference, fast heuristic handlers (like Smalltalk), Pyodide execution, tool execution, and cross-platform hardware detection (including WASM <code>memory64</code> probing). The main thread owns the UI, Web Audio API sound cues, Web Speech API Read Aloud, persistent wall-clock timers, smart chat titling, rendering, optional Cloud BYOK streaming, and encrypted storage powered by <code>idb</code>. All dependencies are imported directly via ESM CDNs with no build step, and the frontend is 100% Vanilla JS.
                 </p>
             </section>
             <section class="doc-section" id="privacy">
                 <h2>Privacy Model</h2>
-                <p>JAMES is designed so no conversation data leaves your browser unless you explicitly request external
-                    information via tools.</p>
+                <p>JAMES is local-first by default: no conversation data leaves your browser unless you explicitly invoke an external web tool or opt into <strong>Cloud BYOK</strong> using your own API key (sent directly from your browser to your configured provider — never through a SmallTalk Apps server).</p>
                 <div class="doc-visual">
                     <img src="../assets/privacy-shield.jpg" alt="JAMES 100% Client-Side Privacy Shield Architecture" class="doc-image">
-                    <p class="caption">// FIG 2.0: 100% AIR-GAPPED ISOLATION &amp; ZERO-LEAK TELEMETRY GUARANTEE</p>
+                    <p class="caption">// FIG 2.0: LOCAL-FIRST ISOLATION &amp; ZERO-TRACKING ARCHITECTURE</p>
                 </div>
                 <div class="table-responsive">
                     <table>
@@ -1029,18 +1058,28 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
                         <tbody>
                             <tr>
                                 <td>Conversation messages</td>
+                                <td>Encrypted IndexedDB (<code>AES-256-GCM</code>)</td>
+                                <td>None in local mode (sent to your chosen provider only in Cloud BYOK)</td>
+                            </tr>
+                            <tr>
+                                <td>User&rsquo;s Book memories</td>
+                                <td>Encrypted IndexedDB (+ native Android storage)</td>
+                                <td>Included in prompt context locally (or to your chosen provider in Cloud BYOK)</td>
+                            </tr>
+                            <tr>
+                                <td>Session metadata &amp; settings</td>
                                 <td>IndexedDB</td>
                                 <td>None</td>
                             </tr>
                             <tr>
-                                <td>Session metadata</td>
-                                <td>IndexedDB</td>
-                                <td>None</td>
+                                <td>Optional Cloud API key</td>
+                                <td>Local IndexedDB config store</td>
+                                <td>Sent only to your configured API endpoint</td>
                             </tr>
                             <tr>
                                 <td>Model weights</td>
                                 <td>Browser cache</td>
-                                <td>One-time download</td>
+                                <td>One-time download from Hugging Face</td>
                             </tr>
                             <tr>
                                 <td>Static assets</td>
@@ -1050,24 +1089,24 @@ move: 5,2 to 4,3  &lt;!-- Checkers row,col --&gt;</pre>
                             <tr>
                                 <td>Inference compute</td>
                                 <td>Web Worker</td>
-                                <td>None</td>
+                                <td>None in local mode</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="callout"><strong>Delete your data:</strong> clear site data to remove stored threads and
-                    cached weights.</div>
+                <div class="callout"><strong>Delete your data:</strong> clear site data to remove stored threads, User&rsquo;s Book entries, settings, and cached weights.</div>
             </section>
             <section class="doc-section" id="sw">
                 <h2>Service Worker</h2>
-                <p>The service worker caches static app assets as an enhancement. Model weights bypass the Service Worker and use
-                    the browser cache instead.</p>
+                <p>The service worker uses resilient <code>Promise.allSettled</code> pre-caching so a single flaky asset never breaks offline PWA installation, plus an offline app shell fallback for navigation requests. Model weights (<code>huggingface.co</code>, <code>.onnx</code>, <code>.bin</code>, <code>.safetensors</code>) bypass the Service Worker and use browser caching directly.</p>
                 <ul>
-                    <li><strong>App logic:</strong> network-first.</li>
-                    <li><strong>CDN assets:</strong> cache-first.</li>
-                    <li><strong>Model weights:</strong> browser cache.</li>
+                    <li><strong>Same-origin app logic:</strong> network-first with cached fallback (local <code>james-math.wasm</code> stays cached for offline boot).</li>
+                    <li><strong>CDN runtime scripts (<code>.mjs</code>, <code>.js</code>, <code>.wasm</code>):</strong> network-first with cache fallback — only complete HTTP <code>200</code> non-HTML responses are cached to prevent cache poisoning.</li>
+                    <li><strong>Other CDN assets:</strong> cache-first.</li>
+                    <li><strong>Model weights:</strong> browser cache (never stored in the app SW cache).</li>
+                    <li><strong>Notifications:</strong> clicking a timer or chat notification focuses the open JAMES window (or opens a new one).</li>
                 </ul>
-                <div class="callout">If the app behaves oddly, unregister the service worker and refresh.</div>
+                <div class="callout">If the app behaves oddly after an update, unregister the service worker and refresh.</div>
             </section>
         </main>
     </div>
