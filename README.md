@@ -1,6 +1,6 @@
 # JAMES (Just A Machine, Engineered for Speech)
 
-[![Live App](https://img.shields.io/badge/Live_App-Render-22c55e?style=for-the-badge&logo=render)](https://chatbotjames.onrender.com/)
+[![Live App](https://img.shields.io/badge/Live_App-Render-22c55e?style=for-the-badge&logo=render)](https://jameschatbot.onrender.com/)
 [![Google Play](https://img.shields.io/badge/Google_Play-JAMES_AI-00E676?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=net.smalltalkapps.chatbotjames)
 [![Studio](https://img.shields.io/badge/Studio-smalltalkapps.art-FFBE3B?style=for-the-badge)](https://smalltalkapps.art)
 
