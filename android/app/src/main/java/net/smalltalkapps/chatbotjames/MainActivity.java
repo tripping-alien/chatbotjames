@@ -422,6 +422,29 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        @JavascriptInterface
+        public void hideKeyboard() {
+            if (!(context instanceof Activity)) return;
+            Activity activity = (Activity) context;
+            activity.runOnUiThread(() -> {
+                try {
+                    View focused = activity.getCurrentFocus();
+                    if (focused == null && activity.getWindow() != null) {
+                        focused = activity.getWindow().getDecorView();
+                    }
+                    if (focused != null) {
+                        android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (imm != null) {
+                            imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+                        }
+                    }
+                } catch (Exception e) {
+                    android.util.Log.e("AndroidBridge", "Error hiding keyboard: " + e.getMessage());
+                }
+            });
+        }
+
         private static final String USER_BOOK_FILE = "users_book.json";
         private static final int USER_BOOK_MAX_BYTES = 262144; // 256 KB safety cap
 

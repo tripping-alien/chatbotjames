@@ -258,5 +258,33 @@ check('resolveNoteTarget matches by id, 1-based index, or case-insensitive query
     assert.strictEqual(resolveNoteTarget(sample, { index: 99 }), null);
 });
 
+console.log('\n--- Bug #5: Mobile/TV Virtual Keyboard Focus & Dismissal ---');
+
+const uiManagerSrc = fs.readFileSync(new URL('../core/ui-manager.js', import.meta.url), 'utf8');
+
+check('ui-manager.js gates setIdleState auto-focus and removes initTVMode auto-focus', () => {
+    assert(/shouldAutoFocusInput\s*\(\)/.test(uiManagerSrc));
+    assert(/dismissKeyboard\s*\(\)/.test(uiManagerSrc));
+    assert(/if\s*\(this\.shouldAutoFocusInput\(\)\)\s*\{\s*[\r\n]+\s*input\.focus\(\);/.test(uiManagerSrc));
+    const tvBlock = uiManagerSrc.match(/initTVMode\s*\(\)\s*\{([^}]*)\}/s);
+    assert(tvBlock, 'initTVMode block missing');
+    assert(!tvBlock[1].includes('.focus('), 'initTVMode must not auto-focus cmdInput');
+});
+
+check('ui-manager.js dismissKeyboard blurs input and invokes AndroidBridge.hideKeyboard when present', () => {
+    assert(uiManagerSrc.includes('input.blur()'));
+    assert(uiManagerSrc.includes('window.AndroidBridge.hideKeyboard()'));
+    assert(javaSrc.includes('public void hideKeyboard()'));
+    assert(javaSrc.includes('hideSoftInputFromWindow'));
+});
+
+check('app.js dismisses keyboard on sendMessage for mobile/TV, guards Escape focus, and keeps Edit focus', () => {
+    const sendMatch = appSrc.match(/uiManager\.cmdInput\.value\s*=\s*'';[\s\S]{0,120}/);
+    assert(sendMatch && sendMatch[0].includes('dismissKeyboard()'), 'sendMessage must dismiss keyboard on mobile/TV');
+    assert(/if\s*\(uiManager\.shouldAutoFocusInput\(\)\)\s*\{\s*[\r\n]+\s*document\.getElementById\('cmdInput'\)\?\.focus\(\);/.test(appSrc));
+    assert(/onEditUserMsg[\s\S]{0,1200}uiManager\.cmdInput\.focus\(\)/.test(appSrc), 'onEditUserMsg must still focus cmdInput');
+    assert(appSrc.includes('e.isComposing || e.keyCode === 229'), 'Enter handler must be IME-safe');
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -1069,6 +1069,9 @@ function sendMessage(preExecutedMove = null) {
     appendUserMessage(displayMessage, chatManager.chatHistory.length - 1);
 
     uiManager.cmdInput.value = '';
+    if (isMobileDevice() || isTVDevice()) {
+        uiManager.dismissKeyboard();
+    }
     const filesToSend = [...attachmentManager.attachedFiles];
     attachmentManager.clearAttachments();
     chatManager.persistCurrentChat(() => gameController.getGameState());
@@ -1848,6 +1851,7 @@ function setupEventListeners() {
         uiManager.cmdInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
+                if (e.isComposing || e.keyCode === 229) return;
                 if (globalState.isGeneratingUI) handleStopGeneration();
                 else sendMessage();
             }
@@ -2244,8 +2248,12 @@ document.addEventListener('keydown', (e) => {
             document.getElementById(overlay)?.classList.remove('visible');
             _syncModalInert();
             e.preventDefault();
-            // Return focus to a sensible place
-            document.getElementById('cmdInput')?.focus();
+            // Return focus to input on desktop only so mobile/TV virtual keyboards stay closed
+            if (uiManager.shouldAutoFocusInput()) {
+                document.getElementById('cmdInput')?.focus();
+            } else {
+                uiManager.dismissKeyboard();
+            }
             break;
         }
     }

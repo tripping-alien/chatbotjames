@@ -1,3 +1,5 @@
+import { isMobileDevice, isTVDevice } from '../workers/worker-device-detect.js';
+
 class UIManager {
     constructor() {
         // NOTE: Do NOT look up DOM elements here — this constructor runs at
@@ -39,6 +41,32 @@ class UIManager {
         if (!this.applyModelBtn) this.applyModelBtn = document.getElementById('applyModelBtn');
     }
 
+    shouldAutoFocusInput() {
+        if (typeof navigator === 'undefined') return false;
+        return !(isMobileDevice() || isTVDevice());
+    }
+
+    dismissKeyboard() {
+        const input = this.cmdInput;
+        if (input && typeof input.blur === 'function') {
+            input.blur();
+        }
+        if (typeof document !== 'undefined') {
+            const active = document.activeElement;
+            if (active && active !== input && typeof active.blur === 'function') {
+                const tag = (active.tagName || '').toUpperCase();
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable) {
+                    active.blur();
+                }
+            }
+        }
+        if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.hideKeyboard === 'function') {
+            try {
+                window.AndroidBridge.hideKeyboard();
+            } catch (_) { }
+        }
+    }
+
     setIdleState(isIdle, isGeneratingUIFlagCallback) {
         const input = this.cmdInput;
         const btn = this.sendBtn;
@@ -53,7 +81,9 @@ class UIManager {
 
             input.classList.remove('loading-state');
             input.placeholder = "\uD83D\uDCAC Message JAMES...";
-            input.focus();
+            if (this.shouldAutoFocusInput()) {
+                input.focus();
+            }
             if (isGeneratingUIFlagCallback) isGeneratingUIFlagCallback(false);
         } else {
             input.disabled = true;
@@ -144,9 +174,6 @@ class UIManager {
         document.documentElement.classList.add('tv-mode');
         document.getElementById('sidebar')?.classList.add('collapsed');
         document.documentElement.style.setProperty('--chat-max-width', 'min(72rem, 90vw)');
-        requestAnimationFrame(() => {
-            this.cmdInput?.focus();
-        });
     }
 
     initSidebarState(savedSidebarState) {
