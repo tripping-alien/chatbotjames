@@ -941,7 +941,7 @@ function getMessagesWindow(messages) {
         prefixParts.push(`[Current date & time]\n${dateTimeStr}`);
         if (chatManager.userNotes && chatManager.userNotes.length > 0) {
             const notesText = chatManager.userNotes.map((n, i) => `[${i + 1}] ${n.text}`).join('\n');
-            prefixParts.unshift(`[System Memory — User's Book (C:\\JAMES\\USERBOOK.TXT): Use write_note to add, edit_note(index, note) to update, and delete_note(index) to remove entries.]\n${notesText}`);
+            prefixParts.unshift(`[System Memory — User's Book (encrypted IndexedDB): Use write_note to add, edit_note(index, note) to update, and delete_note(index) to remove entries.]\n${notesText}`);
         }
     }
 

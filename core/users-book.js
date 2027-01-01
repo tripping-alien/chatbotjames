@@ -129,10 +129,10 @@ export function runBookCommand(rawInput) {
             return { action: 'mode', mode: 'list', output: 'MODE: ENTRY LIST' };
         case 'export':
         case 'backup':
-            return { action: 'export', output: 'EXPORTING USERBOOK.TXT…' };
+            return { action: 'export', output: 'EXPORTING USERS-BOOK.TXT…' };
         case 'import':
         case 'restore':
-            return { action: 'import', output: 'SELECT USERBOOK.TXT…' };
+            return { action: 'import', output: 'SELECT USERS-BOOK.TXT…' };
         case 'clear':
         case 'cls':
             return { action: 'clear', output: '' };
@@ -239,7 +239,7 @@ function _renderList() {
     if (_state.notes.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'notes-empty';
-        empty.textContent = 'USERBOOK.TXT is empty. Add a note below, switch to Notepad mode, or chat with JAMES.';
+        empty.textContent = "User's Book is empty. Add a note below, switch to Notepad mode, or chat with JAMES.";
         notesList.appendChild(empty);
         return;
     }
@@ -289,7 +289,7 @@ function _renderList() {
 
 function _exportBook() {
     const content = formatBookLines(_state.notes);
-    const header = `# JAMES AI — USERBOOK.TXT (${_state.notes.length} entries)\n\n`;
+    const header = `# JAMES AI — User's Book (${_state.notes.length} entries)\n\n`;
     const fullText = header + (content || '(empty)');
 
     if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.shareUserBook === 'function') {

@@ -241,11 +241,16 @@ check('Downloader never intercepts/chunks ORT WASM/MJS/JS CDN runtime files', ()
 
 const sysPromptSrc = fs.readFileSync(new URL('../workers/worker-system-prompt.js', import.meta.url), 'utf8');
 const promptTiersSrc = fs.readFileSync(new URL('../workers/worker-prompt-tiers.js', import.meta.url), 'utf8');
-check('System prompt and compact tier document User\'s Book cmd-notepad commands and AI CRUD tools', () => {
-    for (const cmd of ['USERBOOK.TXT', 'help', 'add <text>', 'find <', 'del <#>', 'edit', 'list', 'export', 'clear', 'exit', 'write_note', 'edit_note', 'delete_note', 'list_notes']) {
+check('System prompt and compact tier document User\'s Book commands, AI CRUD tools, and IndexedDB storage (no fake disk path)', () => {
+    for (const cmd of ['encrypted IndexedDB', 'help', 'add <text>', 'find <', 'del <#>', 'edit', 'list', 'export', 'import', 'clear', 'exit', 'write_note', 'edit_note', 'delete_note', 'list_notes']) {
         assert(sysPromptSrc.includes(cmd), `worker-system-prompt.js missing ${cmd}`);
         assert(promptTiersSrc.includes(cmd), `worker-prompt-tiers.js missing ${cmd}`);
     }
+    assert(/User\\?'s Book/.test(sysPromptSrc), "worker-system-prompt.js missing User's Book");
+    assert(/User\\?'s Book/.test(promptTiersSrc), "worker-prompt-tiers.js missing User's Book");
+    assert(!sysPromptSrc.includes('USERBOOK.TXT'), 'worker-system-prompt.js must not reference fake USERBOOK.TXT file');
+    assert(!promptTiersSrc.includes('USERBOOK.TXT'), 'worker-prompt-tiers.js must not reference fake USERBOOK.TXT file');
+    assert(!sysPromptSrc.includes('C:\\JAMES'), 'worker-system-prompt.js must not reference fake C:\\JAMES path');
     assert(appSrc.includes("toolName === 'edit_note'"));
     assert(appSrc.includes("toolName === 'delete_note'"));
     assert(appSrc.includes("toolName === 'list_notes'"));
