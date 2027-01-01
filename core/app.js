@@ -852,6 +852,14 @@ function _isGameActive(messages = []) {
     return /\b(chess|checkers|draughts|play a game|let'?s play)\b/i.test(lastUser);
 }
 
+function _getToolResultCharCap({ isCloud, isLite, isConstrained, params, toolName }) {
+    if (isCloud) return 32000;
+    if (toolName === 'list_notes') return isConstrained ? 6000 : 16000;
+    if (isLite) return 2500;
+    if (isConstrained) return 4000;
+    return params >= 3.0 ? 12000 : 8000;
+}
+
 function getMessagesWindow(messages) {
     // Single pass: partition background vs regular simultaneously.
     const background = [], regular = [];
@@ -885,17 +893,20 @@ function getMessagesWindow(messages) {
     while (start < windowed.length && windowed[start].role !== 'user') start++;
     if (start > 0) windowed = windowed.slice(start);
 
-    // Re-truncate any tool results that may pre-date the per-call cap.
-    // Match limits to active model tier so cloud and larger local models keep full pages & memories.
-    const _MAX_TOOL_HIST_CHARS = _isCloud
-        ? 32000
-        : (_tierKey === 'lite' ? 2000 : (!_isConstrained && _params >= 3.0 ? 6000 : 3000));
+    // Re-truncate any tool results that may pre-date the per-call cap using the same tier caps.
+    const _MAX_TOOL_HIST_CHARS = _getToolResultCharCap({
+        isCloud: _isCloud,
+        isLite: _isLite,
+        isConstrained: _isConstrained,
+        params: _params,
+        toolName: ''
+    });
     windowed = windowed.map(m => {
         if (m.role === 'system' && typeof m.content === 'string' &&
             m.content.startsWith('[Tool Result:')) {
             const isNotesRes = m.content.startsWith('[Tool Result: list_notes]');
             const cap = isNotesRes
-                ? (_isCloud ? 32000 : (_isConstrained ? 6000 : 16000))
+                ? _getToolResultCharCap({ isCloud: _isCloud, isLite: _isLite, isConstrained: _isConstrained, params: _params, toolName: 'list_notes' })
                 : _MAX_TOOL_HIST_CHARS;
             if (m.content.length > cap) {
                 return { ...m, content: m.content.slice(0, cap) + '\n\u2026[truncated]' };
@@ -1636,13 +1647,27 @@ async function handleToolCalls(message, targetId, originChatId) {
                     toolsBridge.showTimer(s, params.label, { DOM: { log: document.getElementById('chatLog') } });
                     toolResult = { seconds: s, label: params.label ?? 'Timer', note: 'Timer started.' };
                 } else {
-                    // Route all other tools to toolsWorker (give cloud models a larger fetch_page budget)
+                    // Route all other tools to toolsWorker with the active tier's exact maxChars
+                    // so fetch_page truncates cleanly inside JSON with an accurate truncated flag.
                     const isFetchTool = toolName === 'fetch_page' || toolName === 'fetch' || toolName === 'read_page' || toolName === 'web_fetch';
                     let rpcParams = params;
-                    if (isFetchTool && workerController.isCloudActive()) {
+                    if (isFetchTool) {
+                        const _fetchPreset = globalState.presets?.find(p => p.id === globalState.activePresetId)
+                            || getSavedCustomPresets().find(p => p.id === globalState.activePresetId)
+                            || null;
+                        const _fetchParams = typeof _fetchPreset?.params === 'number' ? _fetchPreset.params : 1.0;
+                        const _fetchCap = _getToolResultCharCap({
+                            isCloud: workerController.isCloudActive(),
+                            isLite: String(_fetchPreset?.id || '').startsWith('lite-') || _fetchParams < 0.5,
+                            isConstrained: isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated,
+                            params: _fetchParams,
+                            toolName
+                        });
+                        // Leave headroom for JSON metadata wrapper keys
+                        const contentBudget = Math.max(1000, _fetchCap - 250);
                         rpcParams = typeof params === 'string'
-                            ? { url: params, maxChars: 32000 }
-                            : { ...(params || {}), maxChars: Math.max(Number(params?.maxChars) || 0, 32000) };
+                            ? { url: params, maxChars: contentBudget }
+                            : { ...(params || {}), maxChars: contentBudget };
                     }
                     const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params: rpcParams }, 30000, abortSignal);
                     toolResult = rpcResp.result ?? rpcResp;
@@ -1658,20 +1683,35 @@ async function handleToolCalls(message, targetId, originChatId) {
             if (workerController.isTargetAborted(targetId)) return;
 
             if (toolResult !== undefined && toolResult !== null) {
-                let formattedResult = typeof toolResult === 'object' ? JSON.stringify(toolResult, null, 2) : String(toolResult);
-                // Tier-aware tool result cap: cloud APIs accept large pages and full memory lists,
-                // while local WebGPU/WASM models use tighter budgets to stay fast and avoid OOM.
+                // Tier-aware tool result cap (reads preset.params, matching getMessagesWindow).
+                const _activePresetCall = globalState.presets?.find(p => p.id === globalState.activePresetId)
+                    || getSavedCustomPresets().find(p => p.id === globalState.activePresetId)
+                    || null;
+                const _activeParams = typeof _activePresetCall?.params === 'number' ? _activePresetCall.params : 1.0;
                 const _isCloudCall = workerController.isCloudActive();
-                const _activeParams = globalState.presets?.find(p => p.id === globalState.activePresetId)?.params_billions || 1.0;
+                const _isLiteCall = String(_activePresetCall?.id || '').startsWith('lite-') || _activeParams < 0.5;
                 const _isConstrainedCall = isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated;
-                const isNotesList = toolName === 'list_notes';
-                const MAX_TOOL_RESULT_CHARS = _isCloudCall
-                    ? 32000
-                    : (isNotesList
-                        ? (_isConstrainedCall ? 6000 : 16000)
-                        : (!_isConstrainedCall && _activeParams >= 3.0 ? 6000 : 3000));
+                const MAX_TOOL_RESULT_CHARS = _getToolResultCharCap({
+                    isCloud: _isCloudCall,
+                    isLite: _isLiteCall,
+                    isConstrained: _isConstrainedCall,
+                    params: _activeParams,
+                    toolName
+                });
+                let formattedResult = typeof toolResult === 'object' ? JSON.stringify(toolResult, null, 2) : String(toolResult);
                 if (formattedResult.length > MAX_TOOL_RESULT_CHARS) {
-                    formattedResult = formattedResult.slice(0, MAX_TOOL_RESULT_CHARS) + '\n…[result truncated for context length]';
+                    if (toolResult && typeof toolResult === 'object' && typeof toolResult.content === 'string') {
+                        const overhead = formattedResult.length - toolResult.content.length;
+                        const contentCap = Math.max(200, MAX_TOOL_RESULT_CHARS - overhead - 80);
+                        formattedResult = JSON.stringify({
+                            ...toolResult,
+                            truncated: true,
+                            shownChars: contentCap,
+                            content: toolResult.content.slice(0, contentCap)
+                        }, null, 2);
+                    } else {
+                        formattedResult = formattedResult.slice(0, MAX_TOOL_RESULT_CHARS) + '\n…[result truncated for context length]';
+                    }
                 }
                 targetHistory.push({ role: 'system', content: `[Tool Result: ${toolName}]\n${formattedResult}` });
                 if (isActiveChat) {
