@@ -184,7 +184,7 @@ function _announceTimer(message) {
 }
 
 function _supportsPopover() {
-    return typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+    return typeof HTMLElement !== 'undefined' && Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
 }
 
 function _startTitleFlash(label) {

@@ -148,6 +148,19 @@ export function pauseStreamsExcept(keepTargetId) {
     }
 }
 
+export function resetStreamTarget(targetId) {
+    if (targetId == null) return;
+    _finished.delete(targetId);
+    const state = streamQueues.get(targetId);
+    if (state) {
+        if (state.timeoutId) {
+            clearTimeout(state.timeoutId);
+            state.timeoutId = null;
+        }
+        streamQueues.delete(targetId);
+    }
+}
+
 /**
  * Resume DOM updates and (if needed) the typewriter for a targetId after
  * switching back to its chat. Creates / refreshes the live bubble.

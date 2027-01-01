@@ -44,8 +44,13 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    public static final String TARGET_URL = "https://chatbotjames.onrender.com";
-    public static final String HOST_DOMAIN = "chatbotjames.onrender.com";
+    public static final String TARGET_URL = "https://chatbotjames.xyz";
+    public static final String HOST_DOMAIN = "chatbotjames.xyz";
+    private static final String LEGACY_HOST_DOMAIN = "chatbotjames.onrender.com";
+
+    private static boolean isAllowedHost(String host) {
+        return HOST_DOMAIN.equalsIgnoreCase(host) || LEGACY_HOST_DOMAIN.equalsIgnoreCase(host);
+    }
 
     private WebView mWebView;
     private ProgressBar mProgressBar;
@@ -202,7 +207,7 @@ public class MainActivity extends AppCompatActivity {
                 if (uri == null) return false;
                 String scheme = uri.getScheme();
                 String host = uri.getHost();
-                if ("https".equalsIgnoreCase(scheme) && HOST_DOMAIN.equalsIgnoreCase(host)) {
+                if ("https".equalsIgnoreCase(scheme) && isAllowedHost(host)) {
                     return false; // Stay in WebView
                 }
                 // Open safe external links (https, http, mailto, tel) in default handler
@@ -281,11 +286,11 @@ public class MainActivity extends AppCompatActivity {
         Uri data = intent.getData();
         String scheme = data.getScheme();
         String host = data.getHost();
-        if ("https".equalsIgnoreCase(scheme) && (HOST_DOMAIN.equalsIgnoreCase(host)
+        if ("https".equalsIgnoreCase(scheme) && (isAllowedHost(host)
                 || ("smalltalkapps.art".equalsIgnoreCase(host) && data.getPath() != null && data.getPath().startsWith("/apps/chatbotjames")))) {
             String path = data.getEncodedPath();
             String query = data.getEncodedQuery();
-            if (HOST_DOMAIN.equalsIgnoreCase(host)) {
+            if (isAllowedHost(host)) {
                 return data.toString();
             }
             String subPath = path.substring("/apps/chatbotjames".length());

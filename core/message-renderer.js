@@ -724,11 +724,16 @@ export function renderChatLog(options = {}) {
     // so we can attach the Regenerate button right where the user needs it.
     const sliced = displayHistory.slice(_renderOffset);
     const hasUserTurn = history.some(m => m && m.role === 'user');
-    const lastActionableRelIdx = hasUserTurn
-        ? sliced.findLastIndex(
-            m => (m.role === 'assistant' || m.role === 'error' || m.role === 'user') && !m.hidden && !m.isBackground
-        )
-        : -1;
+    let lastActionableRelIdx = -1;
+    if (hasUserTurn) {
+        for (let idx = sliced.length - 1; idx >= 0; idx--) {
+            const m = sliced[idx];
+            if ((m.role === 'assistant' || m.role === 'error' || m.role === 'user') && !m.hidden && !m.isBackground) {
+                lastActionableRelIdx = idx;
+                break;
+            }
+        }
+    }
     sliced.forEach((msg, i) => chatLog.appendChild(createMessageElement(msg, _renderOffset + i, i === lastActionableRelIdx)));
 
     // Render active game board at the bottom of the chat log ONLY IF a game is currently active in this memory context

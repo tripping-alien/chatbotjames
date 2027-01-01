@@ -351,8 +351,23 @@ export function setupUsersBook(options = {}) {
 
     const saveEditor = async () => {
         if (!textarea || !_state.onReplaceAll) return;
+        const currentSig = formatBookLines(_state.notes);
+        if (_state.dirty && _state.dirtyBaseSig != null && currentSig !== _state.dirtyBaseSig) {
+            const overwrite = typeof window === 'undefined' || typeof window.confirm !== 'function'
+                ? true
+                : window.confirm("User's Book was updated elsewhere while you were editing (e.g., by AI or BOOK> commands). Click OK to overwrite with your Notepad text, or Cancel to reload the latest entries.");
+            if (!overwrite) {
+                textarea.value = currentSig;
+                _state.dirty = false;
+                _state.dirtyBaseSig = null;
+                _updateMeta();
+                _setStatus('RELOADED LATEST ENTRIES');
+                return;
+            }
+        }
         const nextNotes = parseBookLines(textarea.value, _state.notes);
         _state.dirty = false;
+        _state.dirtyBaseSig = null;
         await _state.onReplaceAll(nextNotes);
         _setStatus(hasAndroidBookBridge() ? 'SAVED & SYNCED TO ANDROID' : 'SAVED ENCRYPTED LOCALLY');
     };
@@ -375,6 +390,9 @@ export function setupUsersBook(options = {}) {
     });
 
     textarea?.addEventListener('input', () => {
+        if (!_state.dirty) {
+            _state.dirtyBaseSig = formatBookLines(_state.notes);
+        }
         _state.dirty = true;
         _updateMeta();
         _setStatus('UNSAVED CHANGES');

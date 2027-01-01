@@ -1669,7 +1669,8 @@ async function handleToolCalls(message, targetId, originChatId) {
                             ? { url: params, maxChars: contentBudget }
                             : { ...(params || {}), maxChars: contentBudget };
                     }
-                    const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params: rpcParams }, 30000, abortSignal);
+                    const rpcTimeoutMs = (toolName === 'web_search' || toolName === 'fetch_page') ? 45000 : 30000;
+                    const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params: rpcParams }, rpcTimeoutMs, abortSignal);
                     toolResult = rpcResp.result ?? rpcResp;
                 }
             } catch (e) {
@@ -1715,8 +1716,12 @@ async function handleToolCalls(message, targetId, originChatId) {
                 }
                 targetHistory.push({ role: 'system', content: `[Tool Result: ${toolName}]\n${formattedResult}` });
                 if (isActiveChat) {
+                    const keepActiveGen = workerController.activeGenerations.get(originChatId) === targetId;
                     chatManager.persistCurrentChat(() => gameController.getGameState());
                     renderChatLog();
+                    if (keepActiveGen && !workerController.isTargetAborted(targetId)) {
+                        workerController.activeGenerations.set(originChatId, targetId);
+                    }
                 } else {
                     await import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
                 }
@@ -1725,22 +1730,15 @@ async function handleToolCalls(message, targetId, originChatId) {
 
         if (workerController.isTargetAborted(targetId)) return;
 
+        // Always allocate a fresh targetId for the post-tool reply because
+        // flushStreamQueue(targetId) permanently marks the pre-tool targetId finished.
+        const nextTargetId = getNextTargetId();
         if (isActiveChat) {
             uiManager.updateStatusText('THINKING...');
-            // Reuse the same targetId so the spinner bubble stays in place
-            // and we avoid a visible gap between tool result and next AI reply.
-            // If the bubble was cleared (e.g. by renderChatLog), recreate it.
-            const bubbleExists = !!document.getElementById(`bubble-${targetId}`);
-            if (bubbleExists) {
-                // Switch amber → purple and reset label
-                setThinkingBubblePhase(targetId, 'thinking');
-            } else {
-                // Bubble was removed (chat switch / renderChatLog) — recreate
-                updateLiveBubble('...', targetId);
-            }
-            workerController.postQuery(getMessagesWindow(targetHistory), targetId, originChatId);
+            removeThinkingBubble(targetId);
+            updateLiveBubble('...', nextTargetId);
+            workerController.postQuery(getMessagesWindow(targetHistory), nextTargetId, originChatId);
         } else {
-            const nextTargetId = Date.now().toString(36);
             workerController.postQuery(getMessagesWindow(targetHistory), nextTargetId, originChatId);
         }
     });
@@ -2179,6 +2177,27 @@ setupMessageRenderer({
     }
 });
 
+function _abortAllActiveGenerations() {
+    _cannedGenActive = false;
+    globalState.cannedGenId++;
+    if (workerController.activeGenerations.size > 0) {
+        const currentTargetId = workerController.activeGenerations.get(chatManager.currentChatId);
+        if (currentTargetId) {
+            cancelStream(currentTargetId);
+            workerController.markAborted(currentTargetId, chatManager.currentChatId);
+            if (workerController.worker) workerController.worker.postMessage({ type: 'abort', targetId: currentTargetId });
+            removeThinkingBubble(currentTargetId);
+        }
+        for (const [cid, tid] of workerController.activeGenerations) {
+            cancelStream(tid);
+            workerController.markAborted(tid, cid);
+        }
+        workerController.activeGenerations.clear();
+    }
+    const newChatBtnEl = document.getElementById('newChatBtn');
+    if (newChatBtnEl) newChatBtnEl.disabled = false;
+}
+
 setupModelPanel({
     onApplyModel: (selectedId, customPreset = null) => {
         // Switching to a local or custom HF model disables Cloud BYOK routing
@@ -2189,22 +2208,7 @@ setupModelPanel({
         } catch (_) {}
 
         // Abort any in-progress generation so the worker is free to re-init
-        _cannedGenActive = false;
-        globalState.cannedGenId++;
-        if (workerController.activeGenerations.size > 0) {
-            const currentTargetId = workerController.activeGenerations.get(chatManager.currentChatId);
-            if (currentTargetId) {
-                cancelStream(currentTargetId);
-                workerController.markAborted(currentTargetId, chatManager.currentChatId);
-                if (workerController.worker) workerController.worker.postMessage({ type: 'abort', targetId: currentTargetId });
-                removeThinkingBubble(currentTargetId);
-            }
-            for (const [cid, tid] of workerController.activeGenerations) {
-                cancelStream(tid);
-                workerController.markAborted(tid, cid);
-            }
-            workerController.activeGenerations.clear();
-        }
+        _abortAllActiveGenerations();
         const resolvedCustom = customPreset || getSavedCustomPresets().find(p => p.id === selectedId) || null;
         const prevPresetId = globalState.lastSuccessfulPreset?.id
             || safeLocalStorage.getItem('james-last-preset-id')
@@ -2236,6 +2240,7 @@ setupModelPanel({
         });
     },
     onApplyCloud: (cloudConfig) => {
+        _abortAllActiveGenerations();
         workerController.setCloudConfig(cloudConfig);
         globalState.isModelLoading = false;
         uiManager.setLoadingState(false, (v) => globalState.isGeneratingUI = v);
@@ -2246,6 +2251,7 @@ setupModelPanel({
         uiManager.updateStatusText('READY');
     },
     onDisableCloud: () => {
+        _abortAllActiveGenerations();
         workerController.setCloudConfig(null);
         const fallbackId = globalState.lastSuccessfulPreset?.id
             || globalState.activePresetId

@@ -144,8 +144,17 @@ export async function streamCloudChat({
 }
 
 async function readSseText(response, signal, extractDelta, onChunk) {
-    if (!response.body) {
+    const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+    const isJsonOnly = contentType.includes('application/json') && !contentType.includes('text/event-stream');
+
+    if (!response.body || isJsonOnly) {
         const json = await response.json().catch(() => null);
+        if (json?.error) {
+            const msg = typeof json.error === 'string'
+                ? json.error
+                : (json.error?.message || JSON.stringify(json.error));
+            throw new Error(`Cloud API error: ${msg}`);
+        }
         const text = json?.choices?.[0]?.message?.content || json?.content?.[0]?.text || '';
         if (onChunk && text) onChunk(text);
         return text;
@@ -155,20 +164,42 @@ async function readSseText(response, signal, extractDelta, onChunk) {
     const decoder = new TextDecoder();
     let buffer = '';
     let accumulated = '';
+    let currentEvent = '';
 
     const processLine = (rawLine) => {
         const line = rawLine.trim();
-        if (!line || !line.startsWith('data:')) return;
+        if (!line) {
+            currentEvent = '';
+            return;
+        }
+        if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim().toLowerCase();
+            return;
+        }
+        if (!line.startsWith('data:')) return;
         const payload = line.slice(5).trim();
         if (!payload || payload === '[DONE]') return;
+        let parsed = null;
         try {
-            const parsed = JSON.parse(payload);
-            const delta = extractDelta(parsed);
-            if (delta) {
-                accumulated += delta;
-                if (onChunk) onChunk(accumulated);
+            parsed = JSON.parse(payload);
+        } catch (_) {
+            if (currentEvent === 'error') {
+                throw new Error(`Cloud API stream error: ${payload}`);
             }
-        } catch (_) {}
+            return;
+        }
+        if (currentEvent === 'error' || parsed?.type === 'error' || parsed?.error) {
+            const errObj = parsed?.error ?? parsed;
+            const msg = typeof errObj === 'string'
+                ? errObj
+                : (errObj?.message || JSON.stringify(errObj));
+            throw new Error(`Cloud API stream error: ${msg}`);
+        }
+        const delta = extractDelta(parsed);
+        if (delta) {
+            accumulated += delta;
+            if (onChunk) onChunk(accumulated);
+        }
     };
 
     while (true) {

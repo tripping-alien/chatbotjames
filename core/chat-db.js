@@ -97,7 +97,10 @@ export async function openChatDB() {
                 }
                 throw err;
             }
-        })();
+        })().catch(err => {
+            _idbPromise = null;
+            throw err;
+        });
     }
     return _idbPromise;
 }
@@ -218,17 +221,25 @@ export async function dbLoadNotes() {
     }
 }
 
-export async function dbDeleteNote(id) {
-    try {
+export function dbDeleteNote(id) {
+    const previous = _noteWriteQueues.get(id) || Promise.resolve();
+    const current = previous.catch(() => {}).then(async () => {
         const db = await openChatDB();
         await db.delete(IDB_NOTES_STORE, id);
-    } catch (e) {
-        console.warn('IDB note delete failed:', e);
-    }
+    });
+
+    _noteWriteQueues.set(id, current);
+    current.catch(e => console.warn('IDB note delete failed:', e)).finally(() => {
+        if (_noteWriteQueues.get(id) === current) _noteWriteQueues.delete(id);
+    });
+    return current;
 }
 
 export async function dbClearNotes() {
     try {
+        if (_noteWriteQueues.size > 0) {
+            await Promise.allSettled([..._noteWriteQueues.values()]);
+        }
         const db = await openChatDB();
         await db.clear(IDB_NOTES_STORE);
     } catch (e) {
