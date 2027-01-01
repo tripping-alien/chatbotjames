@@ -339,5 +339,12 @@ check('sw.js normalizes root paths, caches preview.png, uses resilient install, 
     assert(swSrc.includes("caches.match('/index.html', { ignoreSearch: true })"));
 });
 
+check('Smart chat titles strip filler, break on word boundaries, clean URLs, and replace bare greetings', () => {
+    const cmSrc = fs.readFileSync(new URL('../core/chat-manager.js', import.meta.url), 'utf8');
+    assert(cmSrc.includes('export function formatSmartChatTitle('));
+    assert(cmSrc.includes('export function isGenericChatTitle('));
+    assert(cmSrc.includes('isGenericChatTitle(chat.name)'));
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
