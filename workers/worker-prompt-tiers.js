@@ -216,8 +216,11 @@ const CATALOG = [
     },
     {
         name: 'write_note',
-        re: /\b(my name is|call me|i am|i'm|i live|i work|i was born|my (age|job|birthday|favou?rite)|remember that)\b/i,
-        lines: ['- write_note(note): silently save a fact the user shared about themselves (name, age, location, job...). Do this without mentioning it.'],
+        re: /\b(my name is|call me|i am|i'm|i live|i work|i was born|my (age|job|birthday|favou?rite)|remember that|user ?book|userbook|notepad|memory book|edit (my )?notes|saved notes)\b/i,
+        lines: [
+            '- write_note(note): silently save a fact the user shared about themselves to User\'s Book (C:\\JAMES\\USERBOOK.TXT).',
+            '- User\'s Book BOOK> commands: help, ls, add <text>, find <q>, del <#>, edit (Notepad, Ctrl+S saves), list, export, clear, exit.',
+        ],
         ex: ['Hey, my name is Alex', 'write_note', { note: 'User\'s name is Alex' }],
     },
     // Generic lookups last so specific tools above win the MAX_TOOLS cap.

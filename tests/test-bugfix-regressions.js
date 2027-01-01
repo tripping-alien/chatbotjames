@@ -235,5 +235,14 @@ check('Downloader never intercepts/chunks ORT WASM/MJS/JS CDN runtime files', ()
     assert.strictEqual(shouldUseDownloadCache('https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/onnx/model_q4.onnx'), true);
 });
 
+const sysPromptSrc = fs.readFileSync(new URL('../workers/worker-system-prompt.js', import.meta.url), 'utf8');
+const promptTiersSrc = fs.readFileSync(new URL('../workers/worker-prompt-tiers.js', import.meta.url), 'utf8');
+check('System prompt and compact tier document User\'s Book cmd-notepad commands', () => {
+    for (const cmd of ['USERBOOK.TXT', 'help', 'add <text>', 'find <', 'del <#>', 'edit', 'list', 'export', 'clear', 'exit']) {
+        assert(sysPromptSrc.includes(cmd), `worker-system-prompt.js missing ${cmd}`);
+        assert(promptTiersSrc.includes(cmd), `worker-prompt-tiers.js missing ${cmd}`);
+    }
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
