@@ -886,13 +886,20 @@ function getMessagesWindow(messages) {
     if (start > 0) windowed = windowed.slice(start);
 
     // Re-truncate any tool results that may pre-date the per-call cap.
-    // Cloud models accept much larger context than on-device ONNX runtimes.
-    const _MAX_TOOL_HIST_CHARS = _isCloud ? 8000 : 1500;
+    // Match limits to active model tier so cloud and larger local models keep full pages & memories.
+    const _MAX_TOOL_HIST_CHARS = _isCloud
+        ? 32000
+        : (_tierKey === 'lite' ? 2000 : (!_isConstrained && _params >= 3.0 ? 6000 : 3000));
     windowed = windowed.map(m => {
         if (m.role === 'system' && typeof m.content === 'string' &&
-            m.content.startsWith('[Tool Result:') &&
-            m.content.length > _MAX_TOOL_HIST_CHARS) {
-            return { ...m, content: m.content.slice(0, _MAX_TOOL_HIST_CHARS) + '\n\u2026[truncated]' };
+            m.content.startsWith('[Tool Result:')) {
+            const isNotesRes = m.content.startsWith('[Tool Result: list_notes]');
+            const cap = isNotesRes
+                ? (_isCloud ? 32000 : (_isConstrained ? 6000 : 16000))
+                : _MAX_TOOL_HIST_CHARS;
+            if (m.content.length > cap) {
+                return { ...m, content: m.content.slice(0, cap) + '\n\u2026[truncated]' };
+            }
         }
         return m;
     });
@@ -1629,8 +1636,15 @@ async function handleToolCalls(message, targetId, originChatId) {
                     toolsBridge.showTimer(s, params.label, { DOM: { log: document.getElementById('chatLog') } });
                     toolResult = { seconds: s, label: params.label ?? 'Timer', note: 'Timer started.' };
                 } else {
-                    // Route all other tools to toolsWorker
-                    const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params }, 30000, abortSignal);
+                    // Route all other tools to toolsWorker (give cloud models a larger fetch_page budget)
+                    const isFetchTool = toolName === 'fetch_page' || toolName === 'fetch' || toolName === 'read_page' || toolName === 'web_fetch';
+                    let rpcParams = params;
+                    if (isFetchTool && workerController.isCloudActive()) {
+                        rpcParams = typeof params === 'string'
+                            ? { url: params, maxChars: 32000 }
+                            : { ...(params || {}), maxChars: Math.max(Number(params?.maxChars) || 0, 32000) };
+                    }
+                    const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params: rpcParams }, 30000, abortSignal);
                     toolResult = rpcResp.result ?? rpcResp;
                 }
             } catch (e) {
@@ -1645,9 +1659,17 @@ async function handleToolCalls(message, targetId, originChatId) {
 
             if (toolResult !== undefined && toolResult !== null) {
                 let formattedResult = typeof toolResult === 'object' ? JSON.stringify(toolResult, null, 2) : String(toolResult);
-                // Cap tool results to ~1500 chars so large payloads (web search, fetch_page, etc.)
-                // don't blow up the context window and OOM the GPU on follow-up model calls.
-                const MAX_TOOL_RESULT_CHARS = 1500;
+                // Tier-aware tool result cap: cloud APIs accept large pages and full memory lists,
+                // while local WebGPU/WASM models use tighter budgets to stay fast and avoid OOM.
+                const _isCloudCall = workerController.isCloudActive();
+                const _activeParams = globalState.presets?.find(p => p.id === globalState.activePresetId)?.params_billions || 1.0;
+                const _isConstrainedCall = isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated;
+                const isNotesList = toolName === 'list_notes';
+                const MAX_TOOL_RESULT_CHARS = _isCloudCall
+                    ? 32000
+                    : (isNotesList
+                        ? (_isConstrainedCall ? 6000 : 16000)
+                        : (!_isConstrainedCall && _activeParams >= 3.0 ? 6000 : 3000));
                 if (formattedResult.length > MAX_TOOL_RESULT_CHARS) {
                     formattedResult = formattedResult.slice(0, MAX_TOOL_RESULT_CHARS) + '\n…[result truncated for context length]';
                 }

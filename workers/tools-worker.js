@@ -109,7 +109,14 @@ async function fetchPageTool(params) {
         });
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         let markdownText = await res.text();
-        return { url, length: markdownText.length, content: markdownText.slice(0, 4000) };
+        const maxChars = Math.min(Math.max(parseInt(params?.maxChars, 10) || 16000, 1000), 32000);
+        const truncated = markdownText.length > maxChars;
+        return {
+            url,
+            length: markdownText.length,
+            truncated,
+            content: truncated ? markdownText.slice(0, maxChars) : markdownText
+        };
     } catch (e) {
         return { error: 'Failed to fetch page', details: e.message };
     }

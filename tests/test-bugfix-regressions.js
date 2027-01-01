@@ -217,7 +217,11 @@ check('Cloud API uses expanded cloud tier history budget and larger tool cap', (
     assert(CONFIG.tiers.cloud.maxHistory >= 100);
     assert(CONFIG.tiers.cloud.contextLimit >= 64000);
     assert(appSrc.includes("? 'cloud'"));
-    assert(appSrc.includes('_isCloud ? 8000 : 1500'));
+    assert(appSrc.includes('_isCloud\n        ? 32000') || appSrc.includes('_isCloud ? 32000') || appSrc.includes('? 32000'));
+    assert(appSrc.includes('const _isCloudCall = workerController.isCloudActive();'));
+    assert(!appSrc.includes('const MAX_TOOL_RESULT_CHARS = 1500;'));
+    const toolsWorkerSrc = fs.readFileSync(new URL('../workers/tools-worker.js', import.meta.url), 'utf8');
+    assert(toolsWorkerSrc.includes('maxChars = Math.min(Math.max(parseInt(params?.maxChars, 10) || 16000, 1000), 32000)'));
 });
 
 check('Hardware detection runs even in Cloud API mode with main-thread & WebGL fallbacks', () => {

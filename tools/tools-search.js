@@ -10,7 +10,7 @@ const SEARXNG_INSTANCES = [
 ];
 
 // Hard character limit to protect browser-local model context windows from OOM
-const MAX_CONTENT_LENGTH = 6000;
+const MAX_CONTENT_LENGTH = 16000;
 // Timeout (ms) for each individual fetch — prevents hanging on slow instances
 const FETCH_TIMEOUT_MS = 10000;
 
