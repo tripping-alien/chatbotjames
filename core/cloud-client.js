@@ -73,7 +73,7 @@ export async function streamCloudChat({
         if (signal.aborted) timeoutController.abort();
         else signal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    const timeoutId = setTimeout(() => timeoutController.abort(), 180000);
+    const timeoutId = setTimeout(() => timeoutController.abort(), 300000);
     const reqSignal = timeoutController.signal;
 
     try {
@@ -134,7 +134,7 @@ export async function streamCloudChat({
         }, onChunk);
     } catch (err) {
         if (err?.name === 'AbortError' && !(signal && signal.aborted)) {
-            throw new Error('Cloud API request timed out after 3 minutes. Please try again.');
+            throw new Error('Cloud API request timed out after 5 minutes. Please try again.');
         }
         throw err;
     } finally {

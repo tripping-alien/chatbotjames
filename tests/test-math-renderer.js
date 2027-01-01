@@ -89,8 +89,9 @@ check('DOMPurify allowlist permits KaTeX MathML/SVG tags and pending attrs', () 
     assert(rendererSrc.includes('trust: false'));
 });
 
-check('Cloud client uses 3-minute (180000ms) timeout', () => {
-    assert(cloudSrc.includes('180000'));
+check('Cloud client uses 5-minute (300000ms) timeout', () => {
+    assert(cloudSrc.includes('300000'));
+    assert(cloudSrc.includes('5 minutes'));
 });
 
 console.log(`Passed ${passed} math/cloud checks.`);
