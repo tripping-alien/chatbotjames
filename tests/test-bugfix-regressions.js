@@ -188,7 +188,7 @@ check('audio-wakelock.js exposes repeating alarm controls and sw.js handles noti
 
 console.log('\n--- Tasks #1-#4: User\'s Book, Cloud History, Hardware Detect & Model Panel ---');
 
-import { formatBookLines, parseBookLines, runBookCommand } from '../core/users-book.js';
+import { formatBookLines, parseBookLines, runBookCommand, resolveNoteTarget } from '../core/users-book.js';
 import { CONFIG } from '../core/config.js';
 import { shouldUseDownloadCache } from '../workers/worker-downloader.js';
 const modelPanelSrc = fs.readFileSync(new URL('../core/model-panel.js', import.meta.url), 'utf8');
@@ -237,11 +237,25 @@ check('Downloader never intercepts/chunks ORT WASM/MJS/JS CDN runtime files', ()
 
 const sysPromptSrc = fs.readFileSync(new URL('../workers/worker-system-prompt.js', import.meta.url), 'utf8');
 const promptTiersSrc = fs.readFileSync(new URL('../workers/worker-prompt-tiers.js', import.meta.url), 'utf8');
-check('System prompt and compact tier document User\'s Book cmd-notepad commands', () => {
-    for (const cmd of ['USERBOOK.TXT', 'help', 'add <text>', 'find <', 'del <#>', 'edit', 'list', 'export', 'clear', 'exit']) {
+check('System prompt and compact tier document User\'s Book cmd-notepad commands and AI CRUD tools', () => {
+    for (const cmd of ['USERBOOK.TXT', 'help', 'add <text>', 'find <', 'del <#>', 'edit', 'list', 'export', 'clear', 'exit', 'write_note', 'edit_note', 'delete_note', 'list_notes']) {
         assert(sysPromptSrc.includes(cmd), `worker-system-prompt.js missing ${cmd}`);
         assert(promptTiersSrc.includes(cmd), `worker-prompt-tiers.js missing ${cmd}`);
     }
+    assert(appSrc.includes("toolName === 'edit_note'"));
+    assert(appSrc.includes("toolName === 'delete_note'"));
+    assert(appSrc.includes("toolName === 'list_notes'"));
+});
+
+check('resolveNoteTarget matches by id, 1-based index, or case-insensitive query', () => {
+    const sample = [
+        { id: 'a1', text: 'User lives in Tel Aviv' },
+        { id: 'b2', text: 'Prefers concise answers' }
+    ];
+    assert.strictEqual(resolveNoteTarget(sample, { id: 'b2' })?.id, 'b2');
+    assert.strictEqual(resolveNoteTarget(sample, { index: 1 })?.id, 'a1');
+    assert.strictEqual(resolveNoteTarget(sample, { query: 'concise' })?.id, 'b2');
+    assert.strictEqual(resolveNoteTarget(sample, { index: 99 }), null);
 });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

@@ -24,7 +24,7 @@ import { smallTalk } from '../nlp/smalltalk.js';
 import { CONFIG } from './config.js';
 import { safeLocalStorage, dbSaveNote, dbDeleteNote, dbClearNotes, initConfigCache } from './chat-db.js';
 import { playSendSound, playDoneSound, playReceiveSound, isSoundEnabled, setSoundEnabled, unlockAudio } from './audio-wakelock.js';
-import { setupUsersBook, refreshUsersBook, loadBookFromAndroid } from './users-book.js';
+import { setupUsersBook, refreshUsersBook, loadBookFromAndroid, resolveNoteTarget } from './users-book.js';
 import { getNextTargetId, pauseStreamsExcept, resumeStreamForTarget, cancelStream, flushStreamQueue, queueStreamText } from './stream-manager.js';
 import {
     setupMessageRenderer,
@@ -925,8 +925,8 @@ function getMessagesWindow(messages) {
         });
         prefixParts.push(`[Current date & time]\n${dateTimeStr}`);
         if (chatManager.userNotes && chatManager.userNotes.length > 0) {
-            const notesText = chatManager.userNotes.map(n => `- ${n.text}`).join('\n');
-            prefixParts.unshift(`[System Memory: These are notes about the user that you have previously saved. Use them to answer questions.]\n${notesText}`);
+            const notesText = chatManager.userNotes.map((n, i) => `[${i + 1}] ${n.text}`).join('\n');
+            prefixParts.unshift(`[System Memory — User's Book (C:\\JAMES\\USERBOOK.TXT): Use write_note to add, edit_note(index, note) to update, and delete_note(index) to remove entries.]\n${notesText}`);
         }
     }
 
@@ -1474,13 +1474,43 @@ async function handleToolCalls(message, targetId, originChatId) {
                     }
                 } else if (toolName === 'write_note') {
                     const db = await import('./chat-db.js');
-                    const note = params.note;
+                    const note = String(params?.note ?? params?.text ?? '').trim();
                     if (!note) throw new Error("No note provided");
-                    await db.dbSaveNote({ id: crypto.randomUUID(), text: note, timestamp: Date.now() });
+                    const id = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `note-${Date.now()}`;
+                    await db.dbSaveNote({ id, text: note, timestamp: Date.now() });
                     const updatedNotes = await db.dbLoadNotes();
                     chatManager.userNotes = updatedNotes; // keep in-memory list in sync for next getMessagesWindow()
                     if (chatManager.onNotesLoaded) chatManager.onNotesLoaded(updatedNotes);
-                    toolResult = "Note saved silently.";
+                    toolResult = `Note saved to User's Book as entry #${updatedNotes.length}.`;
+                } else if (toolName === 'edit_note') {
+                    const db = await import('./chat-db.js');
+                    const newText = String(params?.note ?? params?.text ?? params?.new_note ?? '').trim();
+                    if (!newText) throw new Error("No updated note text provided");
+                    const currentNotes = await db.dbLoadNotes();
+                    const target = resolveNoteTarget(currentNotes, params);
+                    if (!target) throw new Error("Note not found. Use list_notes() to see valid entry numbers.");
+                    await db.dbSaveNote({ id: target.id, text: newText, timestamp: Date.now() });
+                    const updatedNotes = await db.dbLoadNotes();
+                    chatManager.userNotes = updatedNotes;
+                    if (chatManager.onNotesLoaded) chatManager.onNotesLoaded(updatedNotes);
+                    toolResult = `Updated User's Book entry: "${target.text}" -> "${newText}".`;
+                } else if (toolName === 'delete_note') {
+                    const db = await import('./chat-db.js');
+                    const currentNotes = await db.dbLoadNotes();
+                    const target = resolveNoteTarget(currentNotes, params);
+                    if (!target) throw new Error("Note not found. Use list_notes() to see valid entry numbers.");
+                    await db.dbDeleteNote(target.id);
+                    const updatedNotes = await db.dbLoadNotes();
+                    chatManager.userNotes = updatedNotes;
+                    if (chatManager.onNotesLoaded) chatManager.onNotesLoaded(updatedNotes);
+                    toolResult = `Deleted User's Book entry: "${target.text}".`;
+                } else if (toolName === 'list_notes') {
+                    const db = await import('./chat-db.js');
+                    const currentNotes = await db.dbLoadNotes();
+                    chatManager.userNotes = currentNotes;
+                    toolResult = currentNotes.length === 0
+                        ? "User's Book is empty."
+                        : currentNotes.map((n, i) => `[${i + 1}] ${n.text}`).join('\n');
                 } else if (toolName === 'eval_python' || toolName === 'python') {
                     const pyWorker = workerController.ensurePythonWorker();
                     if (!pyWorker) {

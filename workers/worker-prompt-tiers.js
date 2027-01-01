@@ -216,10 +216,13 @@ const CATALOG = [
     },
     {
         name: 'write_note',
-        re: /\b(my name is|call me|i am|i'm|i live|i work|i was born|my (age|job|birthday|favou?rite)|remember that|user ?book|userbook|notepad|memory book|edit (my )?notes|saved notes)\b/i,
+        re: /\b(my name is|call me|i am|i'm|i live|i work|i was born|my (age|job|birthday|favou?rite)|remember that|forget (that|my)|remove (that |the |my )?note|delete (that |the |my )?note|update (that |the |my )?note|edit (that |the |my )?note|change my|no longer|what do you remember|show (my )?notes|user ?book|userbook|notepad|memory book|saved notes)\b/i,
         lines: [
-            '- write_note(note): silently save a fact the user shared about themselves to User\'s Book (C:\\JAMES\\USERBOOK.TXT).',
-            '- User\'s Book BOOK> commands: help, ls, add <text>, find <q>, del <#>, edit (Notepad, Ctrl+S saves), list, export, clear, exit.',
+            '- write_note(note): add a fact about the user to User\'s Book (C:\\JAMES\\USERBOOK.TXT).',
+            '- edit_note(index, note, query?): update a saved User\'s Book entry by 1-based index or text match.',
+            '- delete_note(index?, query?): delete a saved User\'s Book entry by 1-based index or text match.',
+            '- list_notes(): list numbered entries in User\'s Book.',
+            '- BOOK> commands for user: help, ls, add <text>, find <q>, del <#>, edit (Notepad, Ctrl+S saves), list, export, clear, exit.',
         ],
         ex: ['Hey, my name is Alex', 'write_note', { note: 'User\'s name is Alex' }],
     },

@@ -8,6 +8,35 @@ export function formatBookLines(notes) {
         .join('\n');
 }
 
+export function resolveNoteTarget(notes, params = {}) {
+    const list = Array.isArray(notes) ? notes : [];
+    if (list.length === 0) return null;
+
+    if (params?.id != null && String(params.id).trim() !== '') {
+        const targetId = String(params.id).trim();
+        const found = list.find(n => String(n?.id) === targetId);
+        if (found) return found;
+    }
+
+    const rawIdx = params?.index ?? params?.line ?? params?.number;
+    if (rawIdx != null && rawIdx !== '') {
+        const idx = parseInt(rawIdx, 10);
+        if (Number.isFinite(idx) && idx >= 1 && idx <= list.length) {
+            return list[idx - 1];
+        }
+    }
+
+    const q = String(params?.query ?? params?.match ?? params?.old_note ?? '').trim().toLowerCase();
+    if (q) {
+        const exact = list.find(n => String(n?.text ?? '').trim().toLowerCase() === q);
+        if (exact) return exact;
+        const partial = list.find(n => String(n?.text ?? '').toLowerCase().includes(q));
+        if (partial) return partial;
+    }
+
+    return null;
+}
+
 export function parseBookLines(rawText, existingNotes = []) {
     const lines = String(rawText ?? '')
         .split(/\r?\n/)
