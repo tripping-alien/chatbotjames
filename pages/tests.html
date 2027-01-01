@@ -198,6 +198,29 @@
             border-color: var(--accent-cyan);
         }
 
+        :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+            outline: 2px solid var(--accent-cyan, #58a6ff);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            left: -9999px;
+            top: 0;
+            z-index: 10000;
+            padding: 10px 16px;
+            background: #0d1117;
+            color: #f0f6fc;
+            border: 2px solid #58a6ff;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .skip-link:focus,
+        .skip-link:focus-visible {
+            left: 0;
+        }
+
         /* Error Banner */
         .error-card {
             background: rgba(248, 81, 73, 0.1);
@@ -345,6 +368,8 @@
     </style>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <main id="main-content" tabindex="-1">
     <div class="header">
         <div class="header-title-wrap">
             <h1>🔧 JAMES Tool Router Unit Tests</h1>
@@ -381,7 +406,7 @@
             <button class="filter-btn" data-filter="pass" onclick="setFilter('pass')">Passed (<span id="countPass">0</span>)</button>
             <button class="filter-btn" data-filter="fail" onclick="setFilter('fail')">Failed (<span id="countFail">0</span>)</button>
         </div>
-        <input type="text" id="filterInput" class="search-input" placeholder="Search tests or tools..." oninput="onSearchInput(this.value)">
+        <input type="text" id="filterInput" class="search-input" aria-label="Search tests or tools" placeholder="Search tests or tools..." oninput="onSearchInput(this.value)">
     </div>
 
     <div id="errorContainer"></div>
@@ -393,6 +418,7 @@
     </div>
 
     <!-- 1. Early diagnostic error listeners before any module or script runs -->
+    </main>
     <script>
         window.addEventListener('error', function(event) {
             showDiagnosticError(event.error || event.message, event.filename, event.lineno);
@@ -411,7 +437,7 @@
 
             container.innerHTML = `
                 <div class="error-card">
-                    <h3>⚠️ Test Runner Error</h3>
+                    <h2>⚠️ Test Runner Error</h2>
                     <div><strong>Message:</strong> ${escapeHtml(msg)} ${lineno ? `(line ${lineno})` : ''}</div>
                     ${stack ? `<pre>${escapeHtml(stack)}</pre>` : ''}
                     <div class="error-tips">

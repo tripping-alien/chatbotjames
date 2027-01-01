@@ -12,11 +12,16 @@
         .group-title { color: #58a6ff; font-weight: bold; margin-top: 20px; font-size: 1.2em; }
         .summary { margin-top: 30px; font-size: 1.2em; border-top: 1px solid #30363d; padding-top: 10px; }
         .test-case { margin-left: 10px; }
+        .skip-link { position: absolute; left: -9999px; top: 0; z-index: 10000; padding: 8px 14px; background: #0d1117; color: #f0f6fc; border: 2px solid #58a6ff; font-weight: 600; text-decoration: none; }
+        .skip-link:focus, .skip-link:focus-visible { left: 0; }
     </style>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <main id="main-content" tabindex="-1">
     <h1>JAMES Games Unit Tests (Chess & Checkers)</h1>
     <div id="output">Running tests...</div>
+    </main>
 
     <script type="module">
         import { ChessGame, CheckersGame, parseUserMove, extractAIMove } from '../games/game-logic.js';
