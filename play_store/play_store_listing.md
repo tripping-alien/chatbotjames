@@ -2,7 +2,7 @@
 
 **Studio**: SmallTalk Apps (Est. 2014)  
 **Package Name**: `net.smalltalkapps.chatbotjames`  
-**Target Canonical URL**: [https://chatbotjames.onrender.com](https://chatbotjames.onrender.com)  
+**Target Canonical URL**: [https://chatbotjames.xyz](https://chatbotjames.xyz)  
 **Privacy Policy**: [https://smalltalkapps.art/privacy-policy/](https://smalltalkapps.art/privacy-policy/)  
 
 ---

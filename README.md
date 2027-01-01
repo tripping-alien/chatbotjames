@@ -57,10 +57,10 @@ The most significant feature of JAMES is the **Persistent Personal Memory** syst
 
 ## Getting Started & Pages
 
-- **Live Terminal:** [chatbotjames.onrender.com](https://chatbotjames.onrender.com/)
-- **About & Features:** [About JAMES](https://chatbotjames.onrender.com/pages/about.html)
-- **Documentation:** [JAMES Docs](https://chatbotjames.onrender.com/pages/docs.html)
-- **FAQ:** [Frequently Asked Questions](https://chatbotjames.onrender.com/pages/faq.html)
+- **Live Terminal:** [chatbotjames.xyz](https://chatbotjames.xyz/)
+- **About & Features:** [About JAMES](https://chatbotjames.xyz/pages/about.html)
+- **Documentation:** [JAMES Docs](https://chatbotjames.xyz/pages/docs.html)
+- **FAQ:** [Frequently Asked Questions](https://chatbotjames.xyz/pages/faq.html)
 - **Google Play:** [Chatbot James on Google Play](https://play.google.com/store/apps/details?id=net.smalltalkapps.chatbotjames)
 
 Run local unit tests and launch a static server:

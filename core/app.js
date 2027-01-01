@@ -2466,7 +2466,7 @@ nativeShareBtn?.addEventListener('click', async () => {
             await navigator.share({
                 title: 'JAMES AI Chatbot',
                 text: `Check out JAMES, a free local AI chatbot that runs entirely ${shareEnv}!`,
-                url: 'https://chatbotjames.onrender.com/'
+                url: 'https://chatbotjames.xyz/'
             });
         } catch (err) {
             console.log('Share failed or was cancelled.', err);

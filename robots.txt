@@ -1,5 +1,5 @@
 # Robots.txt for JAMES AI
-# https://chatbotjames.onrender.com/
+# https://chatbotjames.xyz/
 
 User-agent: *
 Allow: /
@@ -18,4 +18,4 @@ Disallow: /models/
 Disallow: /pages/tests.html
 Disallow: /pages/test-games.html
 
-Sitemap: https://chatbotjames.onrender.com/sitemap.xml
+Sitemap: https://chatbotjames.xyz/sitemap.xml
