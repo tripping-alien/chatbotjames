@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Run Gemma 3, Llama 3.2 &amp; Qwen2.5 in Browser — JAMES AI Models</title>
+    <meta name="description" content="Compare every local WebGPU and WASM model in JAMES AI: Gemma 3, Llama 3.2, Qwen2.5, DeepSeek-R1, Phi-3.5 &amp; TinyLlama sizes, RAM needs, and Cloud BYOK.">
+    <meta name="keywords" content="run Gemma 3 in browser, Llama 3.2 WebGPU, Qwen2.5 browser AI, DeepSeek R1 browser, local LLM RAM requirements, WebGPU model comparison, offline browser AI models, JAMES AI models">
+    <meta name="author" content="SmallTalk Apps">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <link rel="canonical" href="https://chatbotjames.xyz/pages/models.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="JAMES AI">
+    <meta property="og:title" content="Run Gemma 3, Llama 3.2 &amp; Qwen2.5 in Browser — JAMES AI Models">
+    <meta property="og:description" content="Full hardware and RAM guide for local WebGPU/WASM AI models in JAMES AI — Gemma 3, Llama 3.2, Qwen2.5, DeepSeek-R1, Phi-3.5, SmolLM2, TinyLlama, and Cloud BYOK.">
+    <meta property="og:url" content="https://chatbotjames.xyz/pages/models.html">
+    <meta property="og:image" content="https://chatbotjames.xyz/assets/preview.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Run Gemma 3, Llama 3.2 &amp; Qwen2.5 in Browser — JAMES AI Models">
+    <meta name="twitter:description" content="Exact download sizes, RAM budgets, and WebGPU vs WASM guide for running local LLMs in JAMES AI.">
+    <meta name="twitter:image" content="https://chatbotjames.xyz/assets/preview.png">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "JAMES AI", "item": {"@type": "WebPage", "@id": "https://chatbotjames.xyz/", "name": "JAMES AI"}},
+            {"@type": "ListItem", "position": 2, "name": "Models Guide", "item": {"@type": "WebPage", "@id": "https://chatbotjames.xyz/pages/models.html", "name": "Models Guide"}}
+          ]
+        },
+        {
+          "@type": "TechArticle",
+          "headline": "Run Gemma 3, Llama 3.2, Qwen2.5 & DeepSeek-R1 in Your Browser",
+          "description": "Hardware, download size, and RAM comparison for every WebGPU, WASM, Lite, custom Hugging Face ONNX, and optional Cloud BYOK model supported by JAMES AI.",
+          "url": "https://chatbotjames.xyz/pages/models.html",
+          "datePublished": "2027-01-01",
+          "dateModified": "2027-01-01",
+          "inLanguage": "en",
+          "author": {"@type": "Organization", "name": "SmallTalk Apps", "url": "https://smalltalkapps.art/"},
+          "publisher": {"@type": "Organization", "name": "SmallTalk Apps", "url": "https://smalltalkapps.art/"}
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {"@type": "Question", "name": "Which local AI model runs best in Chrome with WebGPU?", "acceptedAnswer": {"@type": "Answer", "text": "With 6–8 GB RAM and a discrete GPU, Llama 3.2 3B (~2.1 GB) auto-selects as the strongest balanced option, while Gemma 3 4B (~2.8 GB) and Phi-3.5 Mini 3.8B (~2.2 GB) can be selected manually in Model Settings."}},
+            {"@type": "Question", "name": "Can I run JAMES AI without a GPU?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. JAMES automatically falls back to WebAssembly (WASM) CPU presets including Llama 3.2 1B (~650 MB), Qwen2.5 1.5B (~900 MB), TinyLlama 1.1B (~600 MB), and Lite SmolLM2 models down to ~90 MB."}},
+            {"@type": "Question", "name": "Can I load custom Hugging Face ONNX models or Cloud API keys?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Model Settings accepts custom Hugging Face ONNX repository IDs as well as optional Cloud BYOK (OpenAI-compatible or Anthropic) with a 128K context window and 200-message history."}}
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
+    <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+    <link rel="stylesheet" href="../style.css">
+    <style>
+        body { overflow: auto; background-color: transparent; }
+        .page-shell { min-height: 100vh; background-color: transparent; }
+        nav {
+            position: sticky; top: 0; z-index: 100;
+            background: rgba(6, 9, 19, 0.85); backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem;
+        }
+        .nav-brand { color: var(--primary-purple); text-decoration: none; font-weight: 700; letter-spacing: 0.14em; }
+        .nav-links { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+        .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.08em; }
+        .nav-links a:hover, .nav-links a.active { color: var(--primary-blue); }
+        .page-content { max-width: 1080px; margin: 0 auto; padding: 3rem 2rem 4rem; }
+        .hero { padding: 2.5rem 0 2rem; border-bottom: 1px solid var(--border); }
+        .eyebrow { display: inline-block; margin-bottom: 0.75rem; font-size: 0.78rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--text-secondary); }
+        .hero-title { font-size: clamp(2.1rem, 4.5vw, 3.4rem); line-height: 1.15; margin-bottom: 1rem; color: var(--primary-purple); }
+        .hero-copy { max-width: 780px; line-height: 1.8; color: var(--text-primary); margin-bottom: 1.5rem; }
+        .hero-actions { display: flex; flex-wrap: wrap; gap: 0.9rem; }
+        .btn { display: inline-flex; align-items: center; padding: 0.85rem 1.4rem; text-decoration: none; font-size: 0.88rem; font-weight: 700; border: 1px solid var(--border); }
+        .btn-primary { background: var(--primary-purple); color: #000; border-color: var(--primary-purple); }
+        .btn-secondary { background: transparent; color: var(--text-primary); }
+        .section-block { margin-top: 2.75rem; }
+        .section-block h2 { font-size: 1.25rem; color: var(--primary-blue); margin-bottom: 1rem; letter-spacing: 0.06em; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--assistant-bubble); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; text-align: left; }
+        th { padding: 0.9rem 1.1rem; color: var(--primary-blue); border-bottom: 1px solid var(--border); background: rgba(13, 17, 23, 0.95); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
+        td { padding: 0.8rem 1.1rem; border-bottom: 1px solid rgba(48, 54, 61, 0.45); color: var(--text-primary); }
+        tr:last-child td { border-bottom: none; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+        .card { background: var(--assistant-bubble); border: 1px solid var(--border); padding: 1.4rem; border-radius: 6px; }
+        .card h3 { color: var(--primary-blue); margin-bottom: 0.6rem; font-size: 1rem; }
+        .card p { color: var(--text-secondary); line-height: 1.7; font-size: 0.9rem; }
+        .page-footer { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; color: var(--text-secondary); font-size: 0.85rem; }
+        .page-footer a { color: var(--text-secondary); text-decoration: none; }
+        .page-footer a:hover { color: var(--primary-blue); }
+        .skip-link { position: fixed; top: -100px; left: 12px; z-index: 9999; padding: 8px 14px; border-radius: 6px; background: var(--primary-green, #00ffaa); color: #0b0f19; font-weight: 700; text-decoration: none; }
+        .skip-link:focus { top: 12px; }
+        @media (max-width: 620px) { nav { flex-direction: column; align-items: flex-start; gap: 0.85rem; } }
+    </style>
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div class="page-shell">
+        <nav>
+            <a class="nav-brand" href="../index.html">JAMES</a>
+            <div class="nav-links">
+                <a href="../index.html">Terminal</a>
+                <a href="./about.html">About</a>
+                <a href="./docs.html">Docs</a>
+                <a href="./models.html" class="active">Models</a>
+                <a href="./faq.html">FAQ</a>
+            </div>
+        </nav>
+        <main class="page-content" id="main-content" tabindex="-1">
+            <section class="hero">
+                <span class="eyebrow">Hardware &amp; Model Guide</span>
+                <h1 class="hero-title">Run Gemma 3, Llama 3.2 &amp; Qwen2.5 in Your Browser</h1>
+                <p class="hero-copy">JAMES AI automatically benchmarks your GPU, WebGL fallback, RAM, and WebAssembly <code>memory64</code> support to pick the fastest on-device LLM preset — and caches weights in the browser for offline use. You can also switch presets manually, load custom Hugging Face ONNX repos, or enable optional Cloud BYOK.</p>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="../index.html">Launch Terminal</a>
+                    <a class="btn btn-secondary" href="./docs.html">Full Documentation</a>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <h2>WebGPU Models (GPU Accelerated, q4f16)</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Model</th><th>Download</th><th>Recommended RAM</th><th>Selection</th></tr></thead>
+                        <tbody>
+                            <tr><td>Gemma 3 4B</td><td>~2.8 GB</td><td>8 GB</td><td>Manual</td></tr>
+                            <tr><td>Phi-3.5 Mini 3.8B</td><td>~2.2 GB</td><td>8 GB</td><td>Manual</td></tr>
+                            <tr><td>Llama 3.2 3B</td><td>~2.1 GB</td><td>6 GB</td><td>Auto-select</td></tr>
+                            <tr><td>Qwen2.5 1.5B</td><td>~1.1 GB</td><td>4 GB</td><td>Auto-select</td></tr>
+                            <tr><td>DeepSeek-R1 1.5B</td><td>~1.0 GB</td><td>4 GB</td><td>Auto-select</td></tr>
+                            <tr><td>SmolLM2 1.7B</td><td>~950 MB</td><td>3 GB</td><td>Auto-select</td></tr>
+                            <tr><td>Gemma 3 1B</td><td>~800 MB</td><td>3 GB</td><td>Manual</td></tr>
+                            <tr><td>Llama 3.2 1B</td><td>~750 MB</td><td>3 GB</td><td>Auto-select</td></tr>
+                            <tr><td>Qwen2.5 0.5B</td><td>~400 MB</td><td>2 GB</td><td>Auto-select</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <h2>WASM CPU &amp; Lite Fallback Models</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Model</th><th>Quantization</th><th>Download</th><th>Recommended RAM</th><th>Selection</th></tr></thead>
+                        <tbody>
+                            <tr><td>TinyLlama 1.1B q8</td><td>q8</td><td>~1.1 GB</td><td>3 GB</td><td>Auto-select</td></tr>
+                            <tr><td>SmolLM2 1.7B</td><td>q4</td><td>~950 MB</td><td>3 GB</td><td>Manual</td></tr>
+                            <tr><td>Qwen2.5 1.5B</td><td>q4</td><td>~900 MB</td><td>3 GB</td><td>Auto-select</td></tr>
+                            <tr><td>Llama 3.2 1B</td><td>q4</td><td>~650 MB</td><td>2 GB</td><td>Auto-select</td></tr>
+                            <tr><td>TinyLlama 1.1B</td><td>q4</td><td>~600 MB</td><td>2 GB</td><td>Auto-select</td></tr>
+                            <tr><td>Qwen2.5 0.5B</td><td>q4</td><td>~400 MB</td><td>1 GB</td><td>Auto-select</td></tr>
+                            <tr><td>SmolLM2 360M q8</td><td>q8</td><td>~390 MB</td><td>1 GB</td><td>Auto-select</td></tr>
+                            <tr><td>SmolLM2 360M q4 (Lite)</td><td>q4</td><td>~220 MB</td><td>768 MB</td><td>Constrained fallback</td></tr>
+                            <tr><td>SmolLM2 135M q8 (Lite)</td><td>q8</td><td>~150 MB</td><td>512 MB</td><td>Constrained fallback</td></tr>
+                            <tr><td>SmolLM2 135M q4 (Lite)</td><td>q4</td><td>~90 MB</td><td>256 MB</td><td>Constrained fallback</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <h2>Beyond Built-In Presets</h2>
+                <div class="grid">
+                    <article class="card">
+                        <h3>Custom Hugging Face ONNX Repos</h3>
+                        <p>Paste any compatible Transformers.js ONNX repository ID in Model Settings to test community fine-tunes directly on your device.</p>
+                    </article>
+                    <article class="card">
+                        <h3>Optional Cloud BYOK</h3>
+                        <p>Connect your own OpenAI-compatible or Anthropic API key directly from the browser (no proxy server) for a 128K context window, 200-message history, and 5-minute streaming timeout.</p>
+                    </article>
+                    <article class="card">
+                        <h3>Integrated GPU Guardrails</h3>
+                        <p>Integrated GPUs (Intel UHD/Iris, AMD APUs) are automatically capped at 1.2 GB / 1.7B parameters to prevent browser GPU hangs while staying responsive.</p>
+                    </article>
+                </div>
+            </section>
+
+            <footer class="page-footer">
+                <span>JAMES AI</span>
+                <span>By <a href="https://smalltalkapps.art" target="_blank" rel="noopener">SmallTalk Apps</a></span>
+                <span><a href="../index.html">Terminal</a> · <a href="./docs.html">Docs</a> · <a href="./about.html">About</a> · <a href="./faq.html">FAQ</a></span>
+            </footer>
+        </main>
+    </div>
+    <script src="../core/webgl-bg.js"></script>
+</body>
+</html>

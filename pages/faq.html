@@ -36,7 +36,7 @@
           "url": "https://chatbotjames.xyz/pages/faq.html",
           "mainEntity": [
             {"@type": "Question", "name": "Is JAMES free to use?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, JAMES is completely free with no account, subscription, or API key required, open-source under the MIT License."}},
-            {"@type": "Question", "name": "Does JAMES send my messages to a server?", "acceptedAnswer": {"@type": "Answer", "text": "No. All AI inference runs locally in your browser using WebGPU or WebAssembly so your messages never leave your device."}},
+            {"@type": "Question", "name": "Does JAMES send my messages to a server?", "acceptedAnswer": {"@type": "Answer", "text": "No in local mode. All AI inference runs locally in your browser via WebGPU or WebAssembly. Messages only leave your device if you call an external tool or opt into Cloud BYOK with your own API key."}},
             {"@type": "Question", "name": "Does JAMES work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. After model weights cache once, JAMES works offline as an installable Progressive Web App."}}
           ]
         }
@@ -94,6 +94,7 @@
                 <a href="../index.html">Terminal</a>
                 <a href="./about.html">About</a>
                 <a href="./docs.html">Docs</a>
+                <a href="./models.html">Models</a>
                 <a href="./faq.html" class="active">FAQ</a>
             </div>
         </nav>
