@@ -87,6 +87,33 @@ check('resolveTimezone "london" -> Europe/London', resolveTimezone('london') ===
 check('resolveTimezone "new york" -> America/New_York', resolveTimezone('new york') === 'America/New_York');
 check('resolveTimezone "paris" -> Europe/Paris', resolveTimezone('paris') === 'Europe/Paris');
 check('resolveTimezone "sydney" -> Australia/Sydney', resolveTimezone('sydney') === 'Australia/Sydney');
+check('resolveTimezone expanded countries (israel, ukraine, poland, kenya, colombia, vietnam, portugal, ireland)',
+    resolveTimezone('israel') === 'Asia/Jerusalem'
+    && resolveTimezone('ukraine') === 'Europe/Kyiv'
+    && resolveTimezone('poland') === 'Europe/Warsaw'
+    && resolveTimezone('kenya') === 'Africa/Nairobi'
+    && resolveTimezone('colombia') === 'America/Bogota'
+    && resolveTimezone('vietnam') === 'Asia/Ho_Chi_Minh'
+    && resolveTimezone('portugal') === 'Europe/Lisbon'
+    && resolveTimezone('ireland') === 'Europe/Dublin'
+);
+check('resolveCurrency expanded currencies (hryvnia, naira, rupiah, dong, saudi riyal, philippine peso)',
+    resolveCurrency('hryvnia') === 'UAH'
+    && resolveCurrency('naira') === 'NGN'
+    && resolveCurrency('rupiah') === 'IDR'
+    && resolveCurrency('dong') === 'VND'
+    && resolveCurrency('saudi riyal') === 'SAR'
+    && resolveCurrency('₱') === 'PHP'
+);
+const invalidZones = [];
+for (const [k, tz] of Object.entries(TIMEZONE_MAP)) {
+    try {
+        new Intl.DateTimeFormat(undefined, { timeZone: tz });
+    } catch (_) {
+        invalidZones.push(`${k}->${tz}`);
+    }
+}
+check(`all ${Object.keys(TIMEZONE_MAP).length} TIMEZONE_MAP entries are valid IANA zones`, invalidZones.length === 0, invalidZones.join(', '));
 
 // 6. resolveUnit
 check('resolveUnit "km"', !!resolveUnit('km'));
