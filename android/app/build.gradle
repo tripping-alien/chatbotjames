@@ -10,8 +10,8 @@ android {
         applicationId "net.smalltalkapps.chatbotjames"
         minSdk 24
         targetSdk 36
-        versionCode 24
-        versionName "Dynamo"
+        versionCode 25
+        versionName "Echo"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,6 +1,7 @@
 package net.smalltalkapps.chatbotjames;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -17,13 +18,15 @@ import com.google.android.play.core.review.ReviewManager;
 import com.google.android.play.core.review.ReviewManagerFactory;
 
 /**
- * Smart Native Google Play In-App Review & Rating Helper.
- * 1. Smart timing: Prompts gently starting on the 2nd app launch after the UI settles (2.5s delay),
- *    and retries on later launches if an earlier attempt failed or was offline.
- * 2. Non-nagging: Max 2 successful requests lifetime; minimum 7-day cooldown between them.
- *    Failed/offline requests never consume lifetime attempts.
- * 3. Manual trigger (launchDirectly): Attempts native In-App Review first; if Google Play
- *    silently suppresses the sheet (< 500ms) or errors, falls back to the Play Store listing.
+ * Smart Native Google Play In-App Review & Rating Helper with Popup + Store Fallback.
+ * 1. Triggers starting on the 2nd launch (2.5s settle delay) if the user hasn't already rated or opted out.
+ * 2. Tries Google Play's native In-App Review sheet first.
+ * 3. If the native sheet fails, errors, or is silently suppressed (< 500ms no-op), shows a clean
+ *    native AlertDialog popup with "Rate Now" (Play Store listing), "Later" (7-day cooldown), and
+ *    "No Thanks" (stop asking). Max 2 prompts lifetime.
+ * 4. Manual trigger (launchDirectly): native sheet first, then Play Store listing immediately if suppressed.
+ * Note: Google Play's API intentionally never reports whether a user submitted stars in the native sheet;
+ * tapping "Rate Now" or "No Thanks" persists locally so the user isn't prompted again.
  */
 public class RateHelper {
     private static final String TAG = "RateHelper";
@@ -33,6 +36,7 @@ public class RateHelper {
     private static final String KEY_PROMPT_COUNT = "review_prompt_count";
     private static final String KEY_LAST_PROMPT_TIME = "last_prompt_timestamp";
     private static final String KEY_DONT_SHOW_AGAIN = "dont_show_again";
+    private static final String KEY_USER_RATED = "user_rated";
 
     private static final int TARGET_LAUNCH_FOR_PROMPT = 2;
     private static final int MAX_PROMPTS_LIFETIME = 2;
@@ -42,6 +46,7 @@ public class RateHelper {
     private final Activity activity;
     private final SharedPreferences prefs;
     private boolean isRequestInFlight = false;
+    private boolean isFallbackDialogShowing = false;
 
     public RateHelper(Activity activity) {
         this.activity = activity;
@@ -56,6 +61,14 @@ public class RateHelper {
         return true;
     }
 
+    private String getAppDisplayName() {
+        try {
+            CharSequence label = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
+            if (label != null && label.length() > 0) return label.toString();
+        } catch (Exception ignored) {}
+        return "this app";
+    }
+
     private void recordPromptShown() {
         if (prefs == null) return;
         int promptCount = prefs.getInt(KEY_PROMPT_COUNT, 0) + 1;
@@ -68,9 +81,20 @@ public class RateHelper {
         editor.apply();
     }
 
+    private void markRatedOrDeclined(boolean rated) {
+        if (prefs == null) return;
+        SharedPreferences.Editor editor = prefs.edit()
+                .putBoolean(KEY_DONT_SHOW_AGAIN, true)
+                .putLong(KEY_LAST_PROMPT_TIME, System.currentTimeMillis());
+        if (rated) {
+            editor.putBoolean(KEY_USER_RATED, true);
+        }
+        editor.apply();
+    }
+
     /**
      * Called in MainActivity.onCreate() / AppActivity.onCreate().
-     * Tracks app launches and triggers native in-app review starting on the 2nd start.
+     * Tracks app launches and triggers native in-app review (with smart popup fallback) on 2nd start.
      */
     public void notifyAppLaunch() {
         if (activity == null || prefs == null) return;
@@ -98,7 +122,7 @@ public class RateHelper {
     }
 
     private boolean shouldPrompt() {
-        if (prefs == null || prefs.getBoolean(KEY_DONT_SHOW_AGAIN, false)) {
+        if (prefs == null || prefs.getBoolean(KEY_USER_RATED, false) || prefs.getBoolean(KEY_DONT_SHOW_AGAIN, false)) {
             return false;
         }
 
@@ -119,10 +143,10 @@ public class RateHelper {
 
     /**
      * Launches the automatic native in-app review flow.
-     * Failed or offline requests do NOT consume lifetime attempts or cooldown.
+     * Falls back to a clean AlertDialog popup + Play Store link if Google Play suppresses or fails.
      */
     public void promptRating() {
-        if (!isActivityAlive() || isRequestInFlight || !shouldPrompt()) return;
+        if (!isActivityAlive() || isRequestInFlight || isFallbackDialogShowing || !shouldPrompt()) return;
 
         isRequestInFlight = true;
         activity.runOnUiThread(() -> {
@@ -131,21 +155,68 @@ public class RateHelper {
                 Task<ReviewInfo> request = manager.requestReviewFlow();
                 request.addOnCompleteListener(task -> {
                     if (task.isSuccessful() && isActivityAlive()) {
-                        recordPromptShown();
                         ReviewInfo reviewInfo = task.getResult();
-                        Task<Void> flow = manager.launchReviewFlow(activity, reviewInfo);
-                        flow.addOnCompleteListener(flowTask -> {
+                        long launchStartMs = SystemClock.elapsedRealtime();
+                        try {
+                            Task<Void> flow = manager.launchReviewFlow(activity, reviewInfo);
+                            flow.addOnCompleteListener(flowTask -> {
+                                isRequestInFlight = false;
+                                long elapsedMs = SystemClock.elapsedRealtime() - launchStartMs;
+                                if (elapsedMs < SUPPRESSED_FLOW_THRESHOLD_MS) {
+                                    Log.d(TAG, "In-App Review suppressed (" + elapsedMs + "ms); showing fallback popup.");
+                                    showFallbackPopup();
+                                } else {
+                                    recordPromptShown();
+                                    Log.i(TAG, "Native In-App Review flow completed (" + elapsedMs + "ms)");
+                                }
+                            });
+                        } catch (Throwable launchErr) {
                             isRequestInFlight = false;
-                            Log.i(TAG, "Native In-App Review flow finished");
-                        });
+                            Log.w(TAG, "In-App Review launch failed: " + launchErr.getMessage());
+                            showFallbackPopup();
+                        }
                     } else {
                         isRequestInFlight = false;
-                        Log.d(TAG, "In-App review flow request omitted (attempt preserved): " + task.getException());
+                        Log.d(TAG, "In-App Review request unavailable; showing fallback popup: " + task.getException());
+                        showFallbackPopup();
                     }
                 });
             } catch (Throwable t) {
                 isRequestInFlight = false;
-                Log.w(TAG, "In-App Review exception (attempt preserved): " + t.getMessage());
+                Log.w(TAG, "In-App Review exception; showing fallback popup: " + t.getMessage());
+                showFallbackPopup();
+            }
+        });
+    }
+
+    /**
+     * Smart fallback popup shown when Google Play suppresses or cannot display the native review sheet.
+     * Respects Google Play policy: neutral copy without rating-gating.
+     */
+    public void showFallbackPopup() {
+        if (!isActivityAlive() || isFallbackDialogShowing || !shouldPrompt()) return;
+
+        activity.runOnUiThread(() -> {
+            if (!isActivityAlive() || isFallbackDialogShowing || !shouldPrompt()) return;
+            try {
+                isFallbackDialogShowing = true;
+                String appName = getAppDisplayName();
+                AlertDialog dialog = new AlertDialog.Builder(activity)
+                        .setTitle("Rate " + appName)
+                        .setMessage("Have a moment to rate " + appName + " on Google Play? Your feedback helps us keep improving it.")
+                        .setPositiveButton("Rate Now", (d, which) -> {
+                            markRatedOrDeclined(true);
+                            launchMarketIntent();
+                        })
+                        .setNeutralButton("Later", (d, which) -> recordPromptShown())
+                        .setNegativeButton("No Thanks", (d, which) -> markRatedOrDeclined(false))
+                        .setOnCancelListener(d -> recordPromptShown())
+                        .setOnDismissListener(d -> isFallbackDialogShowing = false)
+                        .create();
+                dialog.show();
+            } catch (Throwable t) {
+                isFallbackDialogShowing = false;
+                Log.w(TAG, "Fallback popup error: " + t.getMessage());
             }
         });
     }
@@ -170,14 +241,17 @@ public class RateHelper {
                                     long elapsedMs = SystemClock.elapsedRealtime() - launchStartMs;
                                     if (elapsedMs < SUPPRESSED_FLOW_THRESHOLD_MS && isActivityAlive()) {
                                         Log.d(TAG, "In-App Review suppressed (" + elapsedMs + "ms); opening Play Store.");
+                                        markRatedOrDeclined(true);
                                         launchMarketIntent();
                                     }
                                 });
                     } else {
+                        markRatedOrDeclined(true);
                         launchMarketIntent();
                     }
                 });
             } catch (Throwable t) {
+                markRatedOrDeclined(true);
                 launchMarketIntent();
             }
         });
