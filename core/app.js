@@ -30,10 +30,6 @@ import {
     isSoundEnabled,
     setSoundEnabled,
     unlockAudio,
-    isTtsSupported,
-    isTtsEnabled,
-    setTtsEnabled,
-    speakText,
     stopSpeech
 } from './audio-wakelock.js';
 import { setupUsersBook, refreshUsersBook, loadBookFromAndroid, resolveNoteTarget } from './users-book.js';
@@ -615,7 +611,6 @@ workerController.onComplete = (chatId, targetId, message) => {
         } else {
             updateLiveBubble(message, targetId, true);
             chatManager.chatHistory.push({ role: 'assistant', content: message });
-            if (isTtsEnabled()) speakText(message);
 
             if (gameController.activeGame) {
                 import('../games/game-logic.js').then(({ extractAIMove }) => {
@@ -1972,31 +1967,6 @@ if (document.readyState === 'loading') {
                 safeLocalStorage.setItem('james-sound-enabled', String(next));
                 syncSoundBtn();
             });
-        }
-
-        // Local Speech Synthesis (TTS) toggle — zero servers, gracefully hidden if unsupported
-        const ttsBtn = document.getElementById('ttsToggleBtn');
-        if (ttsBtn) {
-            if (!isTtsSupported()) {
-                ttsBtn.hidden = true;
-            } else {
-                const savedTts = safeLocalStorage.getItem('james-tts-enabled');
-                setTtsEnabled(savedTts === 'true');
-                const syncTtsBtn = () => {
-                    const on = isTtsEnabled();
-                    ttsBtn.textContent = on ? '🗣️' : '🔕';
-                    ttsBtn.title = on ? 'Mute voice read-aloud' : 'Enable voice read-aloud';
-                    ttsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-                    ttsBtn.classList.toggle('tts-active', on);
-                };
-                syncTtsBtn();
-                ttsBtn.addEventListener('click', () => {
-                    const next = !isTtsEnabled();
-                    setTtsEnabled(next);
-                    safeLocalStorage.setItem('james-tts-enabled', String(next));
-                    syncTtsBtn();
-                });
-            }
         }
 
         uiManager.initSidebarState(safeLocalStorage.getItem('james-sidebar-collapsed'));

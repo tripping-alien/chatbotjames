@@ -302,10 +302,10 @@ check('stripMarkdownForSpeech removes think blocks, code blocks, HTML tags, and 
     assert.strictEqual(isTtsEnabled(), false);
 });
 
-check('index.html and app/renderer wire local TTS toggle and per-message Read Aloud button', () => {
-    assert(indexHtmlSrc.includes('id="ttsToggleBtn"'));
-    assert(appSrc.includes("getElementById('ttsToggleBtn')"));
-    assert(appSrc.includes('if (isTtsEnabled()) speakText(message)'));
+check('local TTS uses per-message Read Aloud button only (no header toggle, no auto-read)', () => {
+    assert(!indexHtmlSrc.includes('id="ttsToggleBtn"'), 'ttsToggleBtn should be removed from header');
+    assert(!appSrc.includes('ttsToggleBtn'), 'app.js should not reference ttsToggleBtn');
+    assert(!appSrc.includes('speakText('), 'app.js should not auto-read responses');
     assert(rendererSrc.includes('function _makeSpeakButton('));
 });
 
