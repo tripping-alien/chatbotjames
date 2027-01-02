@@ -84,13 +84,16 @@ async function getWeather(params) {
     };
 }
 
-// ── Web Search — delegates to tools-search.js (SearXNG + Wikipedia + Jina) ──
+// ── Web Search — delegates to tools-search.js (multi-source keyless search) ──
 async function getWebSearch(params) {
     const query = typeof params === 'string'
         ? params
         : (params?.query || params?.q || params?.search || params?.term || params?.input || params?.text || null);
     if (!query) throw new Error('web_search requires a query parameter');
-    return performWebSearch(query);
+    const maxChars = (params && typeof params === 'object' && params.maxChars != null)
+        ? Math.min(Math.max(parseInt(params.maxChars, 10) || 12000, 1000), 32000)
+        : undefined;
+    return performWebSearch(query, maxChars != null ? { maxChars } : {});
 }
 
 // ── Fetch Page ────────────────────────────────────────────────────────────

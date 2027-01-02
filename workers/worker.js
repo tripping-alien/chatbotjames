@@ -1,7 +1,7 @@
 import { pipeline, env, TextStreamer, InterruptableStoppingCriteria, StoppingCriteriaList } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 import { CONFIG } from '../core/config.js';
 import { setupDownloadManager, clearModelFromCache, purgeRuntimeCacheEntries } from './worker-downloader.js';
-import { getPromptTier, buildSystemPrompt, isGameActive } from './worker-prompt-tiers.js';
+import { getPromptTier, buildSystemPrompt, isGameActive, filterActiveMessages, buildChatContext } from './worker-prompt-tiers.js';
 import { isMobileDevice, isTVDevice, detectWasmCapabilities, detectGpu, getDeviceRamGB } from './worker-device-detect.js';
 import { MODEL_PRESETS, rankAutoPresets, getSmallestPreset, getSmallestFirstPresets } from './worker-presets.js';
 
@@ -414,25 +414,16 @@ self.onmessage = async (e) => {
         try {
             self.postMessage({ status: 'thinking', targetId, chatId });
 
-            const activeMessages = messages.filter(m => !(m.content || '').includes('Tools available'));
+            const activeMessages = filterActiveMessages(messages);
 
-            // \u2500\u2500 Merge all leading system messages into one \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-            // Small models (1B-1.5B) strictly reject consecutive system roles.
-            // The worker prepends its own system prompt, and getMessagesWindow
-            // also sends a system prefix, so we defensively collapse them here.
+            // ── Build model-safe chat context ───────────────────────────────────────────
             // Tiered system prompt: lite (<0.5B) / compact (small models, phone, TV, or during games) / full (3B+ desktop).
+            // filterActiveMessages preserves all [Tool Result: ...] messages even if scraped text mentions "Tools available".
+            // buildChatContext merges leading system messages into basePrompt and converts mid-conversation system
+            // messages (like [Tool Result: web_search]) to role 'user' so local chat templates never drop or reject them.
             const promptTier = getPromptTier(activePreset, deviceFlags, activeMessages);
             const basePrompt = buildSystemPrompt(promptTier, activeMessages);
-            const allMessages = [{ role: 'system', content: basePrompt }, ...activeMessages];
-            const chatContext = [];
-            for (const msg of allMessages) {
-                const last = chatContext[chatContext.length - 1];
-                if (last && last.role === msg.role && msg.role === 'system') {
-                    last.content += '\n\n' + msg.content;
-                } else {
-                    chatContext.push({ role: msg.role, content: msg.content });
-                }
-            }
+            const chatContext = buildChatContext(basePrompt, activeMessages);
 
             const prompt = chatbot.tokenizer.apply_chat_template(chatContext, {
                 tokenize: false,

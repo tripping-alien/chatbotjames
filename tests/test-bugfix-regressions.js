@@ -348,5 +348,147 @@ check('Smart chat titles strip filler, break on word boundaries, clean URLs, and
     assert(cmSrc.includes('isGenericChatTitle(chat.name)'));
 });
 
+console.log('\n--- Bug #6: web_search Relevance, Truncation & Follow-up Tool Result Delivery ---');
+
+import { tokenizeQuery, isRelevantResult, scoreResultRelevance, performWebSearch } from '../tools/tools-search.js';
+import { filterActiveMessages, buildChatContext } from '../workers/worker-prompt-tiers.js';
+const toolsSearchSrc = fs.readFileSync(new URL('../tools/tools-search.js', import.meta.url), 'utf8');
+const toolsWorkerSrc = fs.readFileSync(new URL('../workers/tools-worker.js', import.meta.url), 'utf8');
+
+check('tools-search.js drops dead SearXNG instances and supports multi-source CORS-safe search', () => {
+    assert(!toolsSearchSrc.includes('searx.be'));
+    assert(!toolsSearchSrc.includes('cursus.space'));
+    assert(!toolsSearchSrc.includes('search.inetwork.fr'));
+    assert(toolsSearchSrc.includes('api.duckduckgo.com'));
+    assert(toolsSearchSrc.includes('en.wikipedia.org/w/api.php'));
+    assert(toolsSearchSrc.includes('hn.algolia.com/api/v1/'));
+    assert(toolsSearchSrc.includes('en.wikipedia.org/api/rest_v1/page/summary/'));
+});
+
+check('relevance filter rejects unrelated Wikipedia "History of Google" fallback', () => {
+    const tokens = tokenizeQuery('rust async runtime benchmark 2026');
+    const unrelated = {
+        source: 'wikipedia',
+        title: 'History of Google',
+        url: 'https://en.wikipedia.org/wiki/History_of_Google',
+        snippet: 'Google began in January 1996 as a research project by Larry Page and Sergey Brin.'
+    };
+    const relevant = {
+        source: 'hackernews',
+        title: 'Rust Async Runtime Benchmark 2026',
+        url: 'https://example.com/rust-async-bench',
+        snippet: 'Comparing Tokio, Smol, and Monoio async runtimes in 2026.'
+    };
+    assert.strictEqual(isRelevantResult(unrelated, tokens, 'rust async runtime benchmark 2026'), false);
+    assert.strictEqual(isRelevantResult(relevant, tokens, 'rust async runtime benchmark 2026'), true);
+    assert(scoreResultRelevance(relevant, tokens, 'rust async runtime benchmark 2026').score >
+           scoreResultRelevance(unrelated, tokens, 'rust async runtime benchmark 2026').score);
+});
+
+check('filterActiveMessages never drops [Tool Result: ...] containing "Tools available"', () => {
+    const msgs = [
+        { role: 'system', content: 'Legacy Tools available: foo, bar' },
+        { role: 'user', content: 'Search for dev tools' },
+        { role: 'assistant', content: '```tool:run\n{"tool":"web_search","params":{"query":"dev tools"}}\n```' },
+        { role: 'system', content: '[Tool Result: web_search]\n[{"title":"Dev Docs","fullContent":"Tools available in this SDK include lint and test."}]' }
+    ];
+    const filtered = filterActiveMessages(msgs);
+    assert.strictEqual(filtered.length, 3);
+    assert(filtered[2].content.startsWith('[Tool Result: web_search]'));
+});
+
+check('buildChatContext converts mid-conversation system tool results to user role for local models', () => {
+    const ctx = buildChatContext('BASE PROMPT', [
+        { role: 'system', content: '[Current date & time]\nSat Jan 2' },
+        { role: 'user', content: 'Latest WebAssembly news?' },
+        { role: 'assistant', content: '```tool:run\n{"tool":"web_search","params":{"query":"WebAssembly news"}}\n```' },
+        { role: 'system', content: '[Tool Result: web_search]\n[{"title":"WebAssembly 3.0 Released"}]' }
+    ]);
+    assert.strictEqual(ctx[0].role, 'system');
+    assert(ctx[0].content.includes('BASE PROMPT'));
+    assert(ctx[0].content.includes('[Current date & time]'));
+    assert.strictEqual(ctx[1].role, 'user');
+    assert.strictEqual(ctx[2].role, 'assistant');
+    assert.strictEqual(ctx[3].role, 'user', 'mid-conversation tool result must become user role');
+    assert(ctx[3].content.includes('WebAssembly 3.0 Released'));
+});
+
+check('worker.js, tools-worker.js, and app.js wire maxChars, structured truncation, and targetId ordering', () => {
+    assert(workerSrc.includes('filterActiveMessages(messages)'));
+    assert(workerSrc.includes('buildChatContext(basePrompt, activeMessages)'));
+    assert(toolsWorkerSrc.includes('performWebSearch(query, maxChars != null ? { maxChars } : {})'));
+    assert(appSrc.includes('const WEB_SEARCH_TOOLS = new Set(['));
+    assert(appSrc.includes('function _truncateToolResultValue('));
+    assert(appSrc.includes('const isSearchTool = WEB_SEARCH_TOOLS.has(toolName);'));
+    const idxSetActive = appSrc.indexOf('workerController.activeGenerations.set(originChatId, nextTargetId);');
+    const idxBubble = appSrc.indexOf("updateLiveBubble('...', nextTargetId);", idxSetActive);
+    assert(idxSetActive !== -1 && idxBubble !== -1 && idxSetActive < idxBubble, 'activeGenerations must update before updateLiveBubble');
+    assert(swSrc.includes("const CACHE_NAME = 'JAMES-v5.59';"));
+});
+
+const origFetch = globalThis.fetch;
+try {
+    globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes('api.duckduckgo.com')) {
+            return { ok: true, json: async () => ({ AbstractText: '', RelatedTopics: [] }) };
+        }
+        if (u.includes('en.wikipedia.org/w/api.php')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    query: {
+                        search: [{
+                            title: 'History of Google',
+                            snippet: 'Google began in January 1996 as a research project.'
+                        }]
+                    }
+                })
+            };
+        }
+        if (u.includes('hn.algolia.com')) {
+            return { ok: true, json: async () => ({ hits: [] }) };
+        }
+        if (u.includes('en.wikinews.org')) {
+            return { ok: true, json: async () => ({ query: { search: [] } }) };
+        }
+        return { ok: false, status: 404, text: async () => '' };
+    };
+    const noMatchRes = await performWebSearch('zyxwvut nonexistent quantum compiler 2027');
+    assert(Array.isArray(noMatchRes) && noMatchRes[0]?.error, 'should return honest error instead of unrelated History of Google');
+    console.log('PASS: performWebSearch returns error instead of unrelated History of Google fallback');
+    passed++;
+
+    globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes('api.duckduckgo.com')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    Heading: 'WebAssembly',
+                    AbstractURL: 'https://webassembly.org/',
+                    AbstractText: 'WebAssembly is a binary instruction format for a stack-based virtual machine.'
+                })
+            };
+        }
+        if (u.includes('r.jina.ai')) {
+            return { ok: true, text: async () => 'WebAssembly details. '.repeat(400) };
+        }
+        return { ok: true, json: async () => ({ query: { search: [] }, hits: [] }) };
+    };
+    const trimmedRes = await performWebSearch('WebAssembly', { maxChars: 1500 });
+    assert(Array.isArray(trimmedRes) && trimmedRes.length >= 1, 'expected ranked results');
+    assert.strictEqual(trimmedRes[0].truncated, true, 'oversized fullContent must set truncated: true');
+    assert(trimmedRes[0].shownChars > 0 && trimmedRes[0].fullContent.length === trimmedRes[0].shownChars);
+    assert(JSON.stringify(trimmedRes, null, 2).length <= 1600, 'serialized result should respect maxChars budget');
+    console.log('PASS: performWebSearch cleanly truncates fullContent with valid JSON and truncated metadata');
+    passed++;
+} catch (err) {
+    console.error(`FAIL: performWebSearch async checks - ${err.message}`);
+    failed++;
+} finally {
+    globalThis.fetch = origFetch;
+}
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

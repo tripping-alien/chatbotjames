@@ -349,3 +349,60 @@ export function buildSystemPrompt(tier, messages = []) {
     if (tier === 'compact') return buildCompactPrompt(messages);
     return FULL_PROMPT;
 }
+
+/**
+ * Filter legacy prompt-injection strings without ever dropping tool results
+ * (scraped webpages may legitimately contain phrases like "Tools available").
+ */
+export function filterActiveMessages(messages = []) {
+    return (messages || []).filter(m => {
+        if (!m || typeof m.content !== 'string') return false;
+        if (m.role !== 'system') return true;
+        if (m.content.startsWith('[Tool Result:')) return true;
+        return !m.content.includes('Tools available');
+    });
+}
+
+/**
+ * Build chatContext for tokenizer.apply_chat_template().
+ * - Leading system messages merge into the initial system prompt.
+ * - Mid-conversation system messages (e.g. [Tool Result: web_search]) are converted
+ *   to role 'user' so local chat templates (Gemma 3, Llama 3.2, Qwen2.5, Phi-3.5,
+ *   SmolLM2) never silently drop or reject them.
+ * - Consecutive same-role messages are merged cleanly for alternating templates.
+ */
+export function buildChatContext(basePrompt, activeMessages = []) {
+    const chatContext = [{ role: 'system', content: basePrompt }];
+    let hasSeenNonSystem = false;
+
+    for (const msg of (activeMessages || [])) {
+        if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+        const rawRole = msg.role === 'model' ? 'assistant' : msg.role;
+        if (rawRole === 'error') continue;
+
+        if (rawRole === 'system') {
+            if (!hasSeenNonSystem) {
+                chatContext[0].content += '\n\n' + msg.content;
+            } else {
+                const last = chatContext[chatContext.length - 1];
+                if (last && last.role === 'user') {
+                    last.content += '\n\n' + msg.content;
+                } else {
+                    chatContext.push({ role: 'user', content: msg.content });
+                }
+            }
+            continue;
+        }
+
+        hasSeenNonSystem = true;
+        const role = rawRole === 'assistant' ? 'assistant' : 'user';
+        const last = chatContext[chatContext.length - 1];
+        if (last && last.role === role) {
+            last.content += '\n\n' + msg.content;
+        } else {
+            chatContext.push({ role, content: msg.content });
+        }
+    }
+
+    return chatContext;
+}

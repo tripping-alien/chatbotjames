@@ -852,6 +852,65 @@ function _isGameActive(messages = []) {
     return /\b(chess|checkers|draughts|play a game|let'?s play)\b/i.test(lastUser);
 }
 
+const WEB_SEARCH_TOOLS = new Set([
+    'web_search', 'websearch', 'duckduckgo', 'duckduckgo_search',
+    'ddg', 'ddg_search', 'search_web', 'google', 'google_search',
+    'bing', 'bing_search'
+]);
+
+function _truncateToolResultValue(toolResult, maxChars) {
+    let formattedResult = typeof toolResult === 'object' ? JSON.stringify(toolResult, null, 2) : String(toolResult);
+    if (formattedResult.length <= maxChars) return formattedResult;
+
+    if (toolResult && typeof toolResult === 'object' && !Array.isArray(toolResult) && typeof toolResult.content === 'string') {
+        const overhead = formattedResult.length - toolResult.content.length;
+        const contentCap = Math.max(200, maxChars - overhead - 80);
+        return JSON.stringify({
+            ...toolResult,
+            truncated: true,
+            shownChars: contentCap,
+            content: toolResult.content.slice(0, contentCap)
+        }, null, 2);
+    }
+
+    if (Array.isArray(toolResult)) {
+        const cloned = toolResult.map(item => (item && typeof item === 'object' ? { ...item } : item));
+        const enrichedIdx = cloned.findIndex(item => item && typeof item === 'object' && typeof item.fullContent === 'string');
+        if (enrichedIdx !== -1) {
+            const origFull = cloned[enrichedIdx].fullContent;
+            const withoutFull = cloned.map((it, idx) => idx === enrichedIdx ? { ...it, fullContent: '', truncated: true, shownChars: 0, fullContentLength: origFull.length } : it);
+            const baseLen = JSON.stringify(withoutFull, null, 2).length;
+            const contentCap = maxChars - baseLen - 20;
+            if (contentCap >= 200) {
+                cloned[enrichedIdx] = {
+                    ...cloned[enrichedIdx],
+                    truncated: true,
+                    fullContentLength: origFull.length,
+                    shownChars: contentCap,
+                    fullContent: origFull.slice(0, contentCap)
+                };
+                const trimmed = JSON.stringify(cloned, null, 2);
+                if (trimmed.length <= maxChars) return trimmed;
+            } else {
+                cloned[enrichedIdx] = {
+                    ...cloned[enrichedIdx],
+                    truncated: true,
+                    fullContentLength: origFull.length,
+                    shownChars: 0,
+                    fullContent: ''
+                };
+            }
+        }
+        while (cloned.length > 1 && JSON.stringify(cloned, null, 2).length > maxChars) {
+            cloned.pop();
+        }
+        const finalArr = JSON.stringify(cloned, null, 2);
+        if (finalArr.length <= maxChars) return finalArr;
+    }
+
+    return formattedResult.slice(0, maxChars) + '\n…[result truncated for context length]';
+}
+
 function _getToolResultCharCap({ isCloud, isLite, isConstrained, params, toolName }) {
     if (isCloud) return 32000;
     if (toolName === 'list_notes') return isConstrained ? 6000 : 16000;
@@ -909,6 +968,17 @@ function getMessagesWindow(messages) {
                 ? _getToolResultCharCap({ isCloud: _isCloud, isLite: _isLite, isConstrained: _isConstrained, params: _params, toolName: 'list_notes' })
                 : _MAX_TOOL_HIST_CHARS;
             if (m.content.length > cap) {
+                const nlIdx = m.content.indexOf('\n');
+                if (nlIdx !== -1) {
+                    const header = m.content.slice(0, nlIdx);
+                    const body = m.content.slice(nlIdx + 1).trim();
+                    if (body.startsWith('{') || body.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(body);
+                            return { ...m, content: `${header}\n${_truncateToolResultValue(parsed, Math.max(400, cap - header.length - 1))}` };
+                        } catch { }
+                    }
+                }
                 return { ...m, content: m.content.slice(0, cap) + '\n\u2026[truncated]' };
             }
         }
@@ -1010,7 +1080,9 @@ function getMessagesWindow(messages) {
     if (sanitized.length > 0) {
         if (_historyBudget > 0) {
             // Walk newest → oldest, keeping messages that fit within the budget.
-            // Always keep at least the last user message so the model has a prompt.
+            // Always keep at least the last message AND, if the tail is a [Tool Result: ...],
+            // keep the immediately preceding user question (+ assistant tool call) so the
+            // model never receives a tool result without the question it answers.
             let _used = 0;
             const _kept = [];
             for (let i = sanitized.length - 1; i >= 0; i--) {
@@ -1018,6 +1090,16 @@ function getMessagesWindow(messages) {
                 if (_used + _t > _historyBudget && _kept.length > 0) break;
                 _kept.unshift(sanitized[i]);
                 _used += _t;
+            }
+            const _tailIsToolResult = _kept.length > 0 && _kept[_kept.length - 1].role === 'system'
+                && String(_kept[_kept.length - 1].content || '').startsWith('[Tool Result:');
+            if (_tailIsToolResult && !_kept.some(m => m.role === 'user')) {
+                for (let j = sanitized.length - _kept.length - 1; j >= 0; j--) {
+                    if (sanitized[j].role === 'user') {
+                        _kept.unshift(sanitized[j]);
+                        break;
+                    }
+                }
             }
             sanitized = _kept;
         } else {
@@ -1648,28 +1730,29 @@ async function handleToolCalls(message, targetId, originChatId) {
                     toolResult = { seconds: s, label: params.label ?? 'Timer', note: 'Timer started.' };
                 } else {
                     // Route all other tools to toolsWorker with the active tier's exact maxChars
-                    // so fetch_page truncates cleanly inside JSON with an accurate truncated flag.
+                    // so fetch_page and web_search truncate cleanly inside JSON with an accurate truncated flag.
                     const isFetchTool = toolName === 'fetch_page' || toolName === 'fetch' || toolName === 'read_page' || toolName === 'web_fetch';
+                    const isSearchTool = WEB_SEARCH_TOOLS.has(toolName);
                     let rpcParams = params;
-                    if (isFetchTool) {
-                        const _fetchPreset = globalState.presets?.find(p => p.id === globalState.activePresetId)
+                    if (isFetchTool || isSearchTool) {
+                        const _toolPreset = globalState.presets?.find(p => p.id === globalState.activePresetId)
                             || getSavedCustomPresets().find(p => p.id === globalState.activePresetId)
                             || null;
-                        const _fetchParams = typeof _fetchPreset?.params === 'number' ? _fetchPreset.params : 1.0;
-                        const _fetchCap = _getToolResultCharCap({
+                        const _toolParams = typeof _toolPreset?.params === 'number' ? _toolPreset.params : 1.0;
+                        const _toolCap = _getToolResultCharCap({
                             isCloud: workerController.isCloudActive(),
-                            isLite: String(_fetchPreset?.id || '').startsWith('lite-') || _fetchParams < 0.5,
+                            isLite: String(_toolPreset?.id || '').startsWith('lite-') || _toolParams < 0.5,
                             isConstrained: isMobileDevice() || isTVDevice() || !!globalState.gpuInfo?.isIntegrated,
-                            params: _fetchParams,
+                            params: _toolParams,
                             toolName
                         });
                         // Leave headroom for JSON metadata wrapper keys
-                        const contentBudget = Math.max(1000, _fetchCap - 250);
+                        const contentBudget = Math.max(1000, _toolCap - 250);
                         rpcParams = typeof params === 'string'
-                            ? { url: params, maxChars: contentBudget }
+                            ? (isFetchTool ? { url: params, maxChars: contentBudget } : { query: params, maxChars: contentBudget })
                             : { ...(params || {}), maxChars: contentBudget };
                     }
-                    const rpcTimeoutMs = (toolName === 'web_search' || toolName === 'fetch_page') ? 45000 : 30000;
+                    const rpcTimeoutMs = (isSearchTool || isFetchTool) ? 45000 : 30000;
                     const rpcResp = await workerController.callWorkerRPC(workerController.toolsWorker, { tool: toolName, params: rpcParams }, rpcTimeoutMs, abortSignal);
                     toolResult = rpcResp.result ?? rpcResp;
                 }
@@ -1699,21 +1782,7 @@ async function handleToolCalls(message, targetId, originChatId) {
                     params: _activeParams,
                     toolName
                 });
-                let formattedResult = typeof toolResult === 'object' ? JSON.stringify(toolResult, null, 2) : String(toolResult);
-                if (formattedResult.length > MAX_TOOL_RESULT_CHARS) {
-                    if (toolResult && typeof toolResult === 'object' && typeof toolResult.content === 'string') {
-                        const overhead = formattedResult.length - toolResult.content.length;
-                        const contentCap = Math.max(200, MAX_TOOL_RESULT_CHARS - overhead - 80);
-                        formattedResult = JSON.stringify({
-                            ...toolResult,
-                            truncated: true,
-                            shownChars: contentCap,
-                            content: toolResult.content.slice(0, contentCap)
-                        }, null, 2);
-                    } else {
-                        formattedResult = formattedResult.slice(0, MAX_TOOL_RESULT_CHARS) + '\n…[result truncated for context length]';
-                    }
-                }
+                const formattedResult = _truncateToolResultValue(toolResult, MAX_TOOL_RESULT_CHARS);
                 targetHistory.push({ role: 'system', content: `[Tool Result: ${toolName}]\n${formattedResult}` });
                 if (isActiveChat) {
                     const keepActiveGen = workerController.activeGenerations.get(originChatId) === targetId;
@@ -1733,6 +1802,7 @@ async function handleToolCalls(message, targetId, originChatId) {
         // Always allocate a fresh targetId for the post-tool reply because
         // flushStreamQueue(targetId) permanently marks the pre-tool targetId finished.
         const nextTargetId = getNextTargetId();
+        workerController.activeGenerations.set(originChatId, nextTargetId);
         if (isActiveChat) {
             uiManager.updateStatusText('THINKING...');
             removeThinkingBubble(targetId);
