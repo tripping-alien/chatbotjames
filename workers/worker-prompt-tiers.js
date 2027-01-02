@@ -385,18 +385,28 @@ export function formatMessageTimestamp(timestamp) {
 }
 
 const _LEADING_TS_RE = /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/;
+const _TOOL_RESULT_HDR_RE = /^(\[Tool Result:[^\]]*\])(?!\s*\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\])/;
 
 /**
- * Return a cloned message with a compact [YYYY-MM-DD HH:mm] header for model context only.
- * Never mutates the original message, skips system/tool-result turns (to preserve [Tool Result:]
- * prefixes), skips messages without a valid timestamp, and is idempotent.
+ * Return a cloned message with a compact [YYYY-MM-DD HH:mm] timestamp for model context only.
+ * Never mutates the original message, skips messages without a valid timestamp, and is idempotent.
+ * - user / assistant (including tool-call blocks): prepends `[YYYY-MM-DD HH:mm]\n`
+ * - system `[Tool Result: ...]`: appends `[YYYY-MM-DD HH:mm]` after the header so
+ *   `startsWith('[Tool Result:')` checks remain intact.
  */
 export function applyContextTimestamp(msg) {
     if (!msg || typeof msg.content !== 'string') return msg;
-    if (msg.role !== 'user' && msg.role !== 'assistant') return msg;
-    if (_LEADING_TS_RE.test(msg.content)) return msg;
     const formatted = formatMessageTimestamp(msg.timestamp);
     if (!formatted) return msg;
+
+    if (msg.role === 'system') {
+        if (msg.content.startsWith('[Tool Result:') && _TOOL_RESULT_HDR_RE.test(msg.content)) {
+            return { ...msg, content: msg.content.replace(_TOOL_RESULT_HDR_RE, `$1 [${formatted}]`) };
+        }
+        return msg;
+    }
+    if (msg.role !== 'user' && msg.role !== 'assistant') return msg;
+    if (_LEADING_TS_RE.test(msg.content)) return msg;
     return { ...msg, content: `[${formatted}]\n${msg.content}` };
 }
 

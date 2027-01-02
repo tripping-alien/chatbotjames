@@ -200,9 +200,20 @@ class WorkerController {
             if (this.onThinking) this.onThinking(chatId, targetId);
             const { streamCloudChat } = await import('./cloud-client.js');
             const { systemPrompt: FULL_SYSTEM_PROMPT } = await import('../workers/worker-system-prompt.js');
-            const conversation = (messages || [])
-                .filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0)
-                .map(m => (m.role === 'system' ? { role: 'user', content: m.content } : m));
+            // Keep leading system context (date/time, User's Book, game state) as role 'system'
+            // so sanitizeMessages places it in the system prompt rather than merging it ahead
+            // of the user's first timestamped message.
+            const conversation = [];
+            let seenNonSystem = false;
+            for (const m of (messages || [])) {
+                if (!m || typeof m.content !== 'string' || m.content.trim().length === 0) continue;
+                if (m.role === 'system' && !seenNonSystem) {
+                    conversation.push({ role: 'system', content: m.content });
+                } else {
+                    seenNonSystem = true;
+                    conversation.push(m.role === 'system' ? { role: 'user', content: m.content } : m);
+                }
+            }
             const cloudMessages = [
                 { role: 'system', content: FULL_SYSTEM_PROMPT },
                 ...conversation

@@ -423,7 +423,7 @@ check('worker.js, tools-worker.js, and app.js wire maxChars, structured truncati
     const idxSetActive = appSrc.indexOf('workerController.activeGenerations.set(originChatId, nextTargetId);');
     const idxBubble = appSrc.indexOf("updateLiveBubble('...', nextTargetId);", idxSetActive);
     assert(idxSetActive !== -1 && idxBubble !== -1 && idxSetActive < idxBubble, 'activeGenerations must update before updateLiveBubble');
-    assert(swSrc.includes("const CACHE_NAME = 'JAMES-v5.60';"));
+    assert(swSrc.includes("const CACHE_NAME = 'JAMES-v5.61';"));
 });
 
 const origFetch = globalThis.fetch;
@@ -466,7 +466,7 @@ try {
                 ok: true,
                 json: async () => ({
                     Heading: 'WebAssembly',
-                    AbstractURL: 'https://webassembly.org/',
+                    AbstractURL: 'https://webassembly.org/docs/faq/',
                     AbstractText: 'WebAssembly is a binary instruction format for a stack-based virtual machine.'
                 })
             };
@@ -491,8 +491,34 @@ try {
 }
 
 import { formatMessageTimestamp, applyContextTimestamp } from '../workers/worker-prompt-tiers.js';
+import { parseDuckDuckGoWebMarkdown, parseGoogleNewsRssMarkdown } from '../tools/tools-search.js';
 
-check('formatMessageTimestamp and applyContextTimestamp format cleanly, preserve immutability, and skip system/legacy msgs', () => {
+check('parseDuckDuckGoWebMarkdown parses live results and skips anti-bot challenges', () => {
+    const sample = [
+        '2.   chromereleases.googleblog.com [![Image 1](https://external-content.duckduckgo.com/ip3/chromereleases.googleblog.com.ico)](https://duckduckgo.com/?q=test+site:chromereleases.googleblog.com "Search domain") Dec 1, 2026 The **Stable** channel has been updated to 158.0.8127.107 for Windows and Mac.',
+        '3.   tecadmin.net [![Image 2](https://external-content.duckduckgo.com/ip3/tecadmin.net.ico)](https://duckduckgo.com/?q=test+site:tecadmin.net "Search domain") The latest Google **Chrome** version is Google **Chrome** 159 (Dec 2026).'
+    ].join('\n');
+    const parsed = parseDuckDuckGoWebMarkdown(sample);
+    assert.strictEqual(parsed.length, 2);
+    assert.strictEqual(parsed[0].source, 'web');
+    assert.strictEqual(parsed[0].url, 'https://chromereleases.googleblog.com');
+    assert(parsed[1].snippet.includes('Chrome 159'));
+
+    const gated = 'Unfortunately, bots use DuckDuckGo too. Please complete the following challenge.';
+    assert.strictEqual(parseDuckDuckGoWebMarkdown(gated).length, 0);
+});
+
+check('parseGoogleNewsRssMarkdown extracts article titles, URLs, publishers, and dates', () => {
+    const rssMd = '### [Google Releases Chrome 159 Stable - gbookhub.io](https://news.google.com/rss/articles/abc123?oc=5)\n\n[Google Releases Chrome 159 Stable - gbookhub.io](https://news.google.com/rss/articles/abc123?oc=5)gbookhub.io\n\nWed, 09 Dec 2026 08:00:00 GMT\n';
+    const parsed = parseGoogleNewsRssMarkdown(rssMd);
+    assert.strictEqual(parsed.length, 1);
+    assert.strictEqual(parsed[0].source, 'google_news');
+    assert.strictEqual(parsed[0].title, 'Google Releases Chrome 159 Stable');
+    assert(parsed[0].snippet.includes('gbookhub.io'));
+    assert.strictEqual(parsed[0].publishedAt, 'Wed, 09 Dec 2026 08:00:00 GMT');
+});
+
+check('formatMessageTimestamp and applyContextTimestamp format cleanly, preserve immutability, and stamp tool results inline', () => {
     const sampleDate = new Date(2027, 0, 2, 5, 47, 0).getTime();
     assert.strictEqual(formatMessageTimestamp(sampleDate), '2027-01-02 05:47');
     assert.strictEqual(formatMessageTimestamp(null), '');
@@ -508,8 +534,14 @@ check('formatMessageTimestamp and applyContextTimestamp format cleanly, preserve
     assert.strictEqual(applyContextTimestamp(legacy), legacy, 'legacy messages without timestamp stay untouched');
 
     const toolRes = { role: 'system', content: '[Tool Result: web_search]\n[]', timestamp: sampleDate };
-    assert.strictEqual(applyContextTimestamp(toolRes), toolRes, 'system/tool-result messages must keep prefix intact');
+    const stampedTool = applyContextTimestamp(toolRes);
+    assert(stampedTool.content.startsWith('[Tool Result: web_search] [2027-01-02 05:47]'));
+    assert.strictEqual(applyContextTimestamp(stampedTool).content, stampedTool.content, 'tool result timestamp must be idempotent');
 
+    const plainSys = { role: 'system', content: '[Current date & time]\nSat Jan 2', timestamp: sampleDate };
+    assert.strictEqual(applyContextTimestamp(plainSys), plainSys, 'non-tool system messages stay untouched');
+
+    assert(wcSrc.includes('let seenNonSystem = false;'), 'cloud query must preserve leading system prefix');
     assert(appSrc.includes('applyContextTimestamp(m)'));
     assert(appSrc.includes('timestamp: Date.now()'));
     assert(appSrc.includes('do not echo them in your replies'));

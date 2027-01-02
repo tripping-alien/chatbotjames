@@ -1,16 +1,16 @@
 // tools-search.js
-// Keyless, CORS-compatible multi-source web search with strict relevance filtering
-// and memory/context guardrails to prevent browser OOM crashes.
+// Multi-source browser-safe web search (DuckDuckGo live web + Google News RSS via Jina Reader,
+// plus DuckDuckGo Instant Answer, Wikipedia, Hacker News, and Wikinews) with optional custom
+// SearXNG URL support, strict relevance filtering, and memory/context guardrails.
 
 import { validatePublicHttpUrl } from './utils.js';
 
-// Default hard character limit to protect browser-local model context windows
 const DEFAULT_MAX_CHARS = 12000;
 const MIN_MAX_CHARS = 1000;
 const MAX_ALLOWED_CHARS = 32000;
-const MAX_RESULTS = 5;
-// Timeout (ms) for each individual API request
+const MAX_RESULTS = 6;
 const FETCH_TIMEOUT_MS = 6000;
+const WEB_READ_TIMEOUT_MS = 8000;
 const CRAWL_TIMEOUT_MS = 5000;
 
 const STOPWORDS = new Set([
@@ -22,14 +22,10 @@ const STOPWORDS = new Set([
     'duckduckgo', 'ddg'
 ]);
 
-const NEWS_QUERY_RE = /\b(news|latest|today|yesterday|recent|current|update|updates|release|released|headline|headlines|breaking|price|score|won|announced|launch|launched|202[5-9])\b/i;
+const NEWS_OR_FRESH_QUERY_RE = /\b(news|latest|today|yesterday|recent|current|update|updates|release|released|version|stable|beta|lts|changelog|headline|headlines|breaking|price|score|won|announced|launch|launched|202[5-9])\b/i;
 
-/**
- * Fetch with an AbortController timeout.
- * @param {string} url
- * @param {RequestInit} options
- * @param {number} timeoutMs
- */
+const ANTI_BOT_RE = /\b(unfortunately,\s*bots\s*use|complete the following challenge|verify you are human|select all squares|unusual traffic)\b/i;
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -73,7 +69,6 @@ export function scoreResultRelevance(item, tokens, rawQueryLower) {
     const title = String(item?.title || '').toLowerCase();
     const snippet = String(item?.snippet || '').toLowerCase();
     const url = String(item?.url || '').toLowerCase();
-    const combined = `${title} ${snippet} ${url}`;
 
     let matchedTerms = 0;
     let score = 0;
@@ -98,15 +93,24 @@ export function scoreResultRelevance(item, tokens, rawQueryLower) {
         else if (snippet.includes(rawQueryLower)) score += 4;
     }
 
+    if (item?.source === 'searxng') score += 5;
+    if (item?.source === 'web') score += 4;
+    if (item?.source === 'google_news') score += 4;
     if (item?.source === 'duckduckgo' && item?.isPrimaryAbstract) score += 4;
-    if (item?.isNews && item?.publishedAt) {
-        const ageMs = Date.now() - Date.parse(item.publishedAt);
-        if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < 30 * 86400 * 1000) {
+    if (item?.isFresh && NEWS_OR_FRESH_QUERY_RE.test(rawQueryLower)) {
+        score += 3;
+        if (item?.source === 'web' && /\b(202[6-9]|hours? ago|days? ago|yesterday|today)\b/i.test(snippet)) {
             score += 3;
         }
     }
+    if (item?.isNews && item?.publishedAt) {
+        const ageMs = Date.now() - Date.parse(item.publishedAt);
+        if (Number.isFinite(ageMs) && ageMs >= 0) {
+            if (ageMs < 45 * 86400 * 1000) score += 3;
+            else if (NEWS_OR_FRESH_QUERY_RE.test(rawQueryLower) && ageMs > 180 * 86400 * 1000) score -= 5;
+        }
+    }
 
-    // Penalize unrelated Wikipedia disambiguation or "History of ..." mismatch when user didn't ask for history
     if (/\bhistory of\b/i.test(title) && !/\bhistory\b/i.test(rawQueryLower)) {
         score -= 4;
     }
@@ -138,6 +142,129 @@ function normalizeUrlKey(rawUrl) {
     } catch {
         return String(rawUrl || '').trim().toLowerCase();
     }
+}
+
+/**
+ * Parse live DuckDuckGo web results rendered as Markdown by Jina Reader.
+ * Skips anti-bot/challenge pages cleanly.
+ */
+export function parseDuckDuckGoWebMarkdown(markdown) {
+    if (!markdown || ANTI_BOT_RE.test(markdown.slice(0, 1500))) return [];
+    const results = [];
+    const seen = new Set();
+    const lines = String(markdown).split(/\r?\n/);
+    const entryRe = /^\s*\d+\.\s+([a-z0-9.-]+\.[a-z]{2,})\s+\[!\[Image[^\]]*\]\([^)]+\)\]\([^)]+\)\s*(.+)$/i;
+
+    for (const rawLine of lines) {
+        const m = rawLine.match(entryRe);
+        if (!m) continue;
+        const domain = m[1].trim().toLowerCase();
+        if (domain.includes('duckduckgo.com')) continue;
+        const snippet = m[2]
+            .replace(/\*\*/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!snippet || snippet.length < 25) continue;
+
+        const key = `${domain}|${snippet.slice(0, 60).toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        results.push({
+            source: 'web',
+            isFresh: true,
+            title: `${domain} — ${snippet.slice(0, 72)}${snippet.length > 72 ? '…' : ''}`,
+            url: `https://${domain}`,
+            snippet
+        });
+        if (results.length >= 6) break;
+    }
+    return results;
+}
+
+/**
+ * Parse Google News RSS feed rendered as Markdown by Jina Reader.
+ */
+export function parseGoogleNewsRssMarkdown(markdown) {
+    if (!markdown || ANTI_BOT_RE.test(markdown.slice(0, 1500))) return [];
+    const results = [];
+    const sections = String(markdown).split(/(?:^|\n)###\s+/);
+    const linkRe = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/;
+    const dateRe = /\b([A-Z][a-z]{2},\s+\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}\s+[\d:]+\s+GMT)\b/;
+
+    for (const sec of sections) {
+        const m = sec.match(linkRe);
+        if (!m) continue;
+        const rawTitle = stripHtmlAndEntities(m[1]);
+        const url = m[2].trim();
+        const dateMatch = sec.match(dateRe);
+        const publishedAt = dateMatch ? dateMatch[1].trim() : undefined;
+        if (!rawTitle || !url) continue;
+
+        const dashIdx = rawTitle.lastIndexOf(' - ');
+        const title = dashIdx > 10 ? rawTitle.slice(0, dashIdx).trim() : rawTitle;
+        const publisher = dashIdx > 10 ? rawTitle.slice(dashIdx + 3).trim() : 'Google News';
+
+        results.push({
+            source: 'google_news',
+            isNews: true,
+            isFresh: true,
+            title,
+            url,
+            snippet: `${publisher}${publishedAt ? ` (${publishedAt})` : ''}: ${title}`,
+            publishedAt
+        });
+        if (results.length >= 5) break;
+    }
+    return results;
+}
+
+async function searchCustomSearxng(query, baseUrl) {
+    if (!baseUrl) return [];
+    try {
+        const safeBase = validatePublicHttpUrl(baseUrl).replace(/\/+$/, '');
+        const res = await fetchWithTimeout(
+            `${safeBase}/search?q=${encodeURIComponent(query)}&format=json`,
+            { headers: { 'Accept': 'application/json' } }
+        );
+        if (!res.ok) return [];
+        const data = await res.json();
+        if (!Array.isArray(data?.results)) return [];
+        return data.results.slice(0, 6).map(r => ({
+            source: 'searxng',
+            isFresh: true,
+            title: stripHtmlAndEntities(r.title || query),
+            url: r.url,
+            snippet: stripHtmlAndEntities(r.content || r.snippet || ''),
+            publishedAt: r.publishedDate || undefined
+        })).filter(r => r.url);
+    } catch {
+        return [];
+    }
+}
+
+async function searchDuckDuckGoWeb(query) {
+    const target = `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+    const res = await fetchWithTimeout(
+        `https://r.jina.ai/${target}`,
+        { headers: { 'Accept': 'text/plain' } },
+        WEB_READ_TIMEOUT_MS
+    );
+    if (!res.ok) return [];
+    const md = await res.text();
+    return parseDuckDuckGoWebMarkdown(md);
+}
+
+async function searchGoogleNewsRss(query) {
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`;
+    const res = await fetchWithTimeout(
+        `https://r.jina.ai/${rssUrl}`,
+        { headers: { 'Accept': 'text/plain' } },
+        WEB_READ_TIMEOUT_MS
+    );
+    if (!res.ok) return [];
+    const md = await res.text();
+    return parseGoogleNewsRssMarkdown(md);
 }
 
 async function searchDuckDuckGoInstant(query) {
@@ -286,10 +413,23 @@ function getWikipediaTitleFromUrl(rawUrl) {
     return null;
 }
 
+function isCrawlableArticleUrl(rawUrl) {
+    try {
+        const u = new URL(rawUrl);
+        if (u.hostname === 'news.google.com' && u.pathname.startsWith('/rss/articles/')) return false;
+        if (!u.pathname || u.pathname === '/') return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function performWebSearch(query, options = {}) {
     let maxChars = options?.maxChars;
+    let searxngUrl = options?.searxngUrl || '';
     if (typeof query === 'object' && query !== null) {
         if (maxChars == null && query.maxChars != null) maxChars = query.maxChars;
+        if (!searxngUrl && query.searxngUrl) searxngUrl = query.searxngUrl;
         query = query.query || query.q || query.term || query.search || query.text || '';
     }
     query = String(query || '').trim();
@@ -304,15 +444,22 @@ export async function performWebSearch(query, options = {}) {
 
     const tokens = tokenizeQuery(query);
     const rawQueryLower = query.toLowerCase();
-    const newsLike = NEWS_QUERY_RE.test(query);
+    const newsLike = NEWS_OR_FRESH_QUERY_RE.test(query);
 
-    // Query CORS-friendly keyless APIs in parallel so one slow source never stalls search.
+    // Run live general web search + news RSS + official CORS APIs in parallel.
+    // Note: Public SearXNG instances currently block browser JSON/CORS (0/25 on searx.space),
+    // so SearXNG is used only when a user configures a custom CORS-enabled instance URL.
     const tasks = [
+        searchDuckDuckGoWeb(query),
         searchDuckDuckGoInstant(query),
         searchWikipedia(query),
         searchHackerNews(newsLike ? (tokens.join(' ') || query) : query, newsLike)
     ];
+    if (searxngUrl) {
+        tasks.unshift(searchCustomSearxng(query, searxngUrl));
+    }
     if (newsLike) {
+        tasks.push(searchGoogleNewsRss(query));
         tasks.push(searchWikinews(tokens.join(' ') || query));
     }
 
@@ -324,14 +471,16 @@ export async function performWebSearch(query, options = {}) {
         }
     }
 
-    // Deduplicate by normalized URL and filter out irrelevant matches
-    const seenUrls = new Set();
+    // Deduplicate (allow multiple distinct snippets from the same web domain) and filter by relevance
+    const seenKeys = new Set();
     const scored = [];
     for (const item of rawCandidates) {
         if (!item?.url || !item?.title) continue;
-        const key = normalizeUrlKey(item.url);
-        if (seenUrls.has(key)) continue;
-        seenUrls.add(key);
+        const key = item.source === 'web'
+            ? `${normalizeUrlKey(item.url)}|${String(item.snippet || '').slice(0, 60).toLowerCase()}`
+            : normalizeUrlKey(item.url);
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
 
         if (!isRelevantResult(item, tokens, rawQueryLower)) continue;
         const { score } = scoreResultRelevance(item, tokens, rawQueryLower);
@@ -339,7 +488,19 @@ export async function performWebSearch(query, options = {}) {
     }
 
     scored.sort((a, b) => b._score - a._score);
-    const topResults = scored.slice(0, MAX_RESULTS);
+
+    // Diversity cap: avoid 6 hits from the exact same domain when other relevant sources exist
+    const topResults = [];
+    const domainCounts = new Map();
+    for (const item of scored) {
+        if (topResults.length >= MAX_RESULTS) break;
+        let host = item.url;
+        try { host = new URL(item.url).hostname.toLowerCase(); } catch { }
+        const c = domainCounts.get(host) || 0;
+        if (c >= 2 && scored.length > MAX_RESULTS) continue;
+        domainCounts.set(host, c + 1);
+        topResults.push(item);
+    }
 
     if (topResults.length === 0) {
         return [{
@@ -347,7 +508,6 @@ export async function performWebSearch(query, options = {}) {
         }];
     }
 
-    // Reserve budget for metadata/snippets of all returned results before enriching the #1 hit
     const baseEntries = topResults.map(r => {
         const entry = {
             source: r.source,
@@ -362,7 +522,7 @@ export async function performWebSearch(query, options = {}) {
     const baseJsonLen = JSON.stringify(baseEntries, null, 2).length;
     const contentBudget = Math.max(400, effectiveMaxChars - baseJsonLen - 250);
 
-    // Enrich ONLY the top relevant hit (never dump unrelated Wikipedia sidebar chrome).
+    // Enrich the top relevant crawlable hit (skip bare domain homepages & Google News RSS redirects).
     const topCandidate = topResults[0];
     const topEntry = baseEntries[0];
     let enrichedText = '';
@@ -375,7 +535,7 @@ export async function performWebSearch(query, options = {}) {
                 enrichedText = summary.text;
                 if (summary.url) topEntry.url = summary.url;
             }
-        } else {
+        } else if (isCrawlableArticleUrl(topCandidate.url)) {
             const safeUrl = validatePublicHttpUrl(topCandidate.url);
             const crawlRes = await fetchWithTimeout(
                 `https://r.jina.ai/${safeUrl}`,
@@ -389,7 +549,7 @@ export async function performWebSearch(query, options = {}) {
             );
             if (crawlRes.ok) {
                 const markdownText = await crawlRes.text();
-                if (markdownText && markdownText.trim().length > 100) {
+                if (markdownText && markdownText.trim().length > 100 && !ANTI_BOT_RE.test(markdownText.slice(0, 1000))) {
                     enrichedText = markdownText.trim();
                 }
             }
@@ -410,7 +570,7 @@ export async function performWebSearch(query, options = {}) {
     }
 
     const enginesUsed = Array.from(new Set(topResults.map(r => r.source))).join(', ');
-    topEntry.engine = `Keyless Search (${enginesUsed})`;
+    topEntry.engine = `Web Search (${enginesUsed})`;
 
     return baseEntries;
 }
