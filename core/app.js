@@ -18,6 +18,7 @@ import { gameController } from '../games/game-controller.js';
 import { attachmentManager } from './attachment-manager.js';
 import { uiManager } from './ui-manager.js';
 import { workerController, hasToolCalls } from './worker-controller.js';
+import { applyContextTimestamp } from '../workers/worker-prompt-tiers.js';
 
 import { smallTalk } from '../nlp/smalltalk.js';
 
@@ -305,13 +306,13 @@ async function simulateCannedResponse(text) {
         if (accumulated.trim().length > 0) {
             if (chatManager.currentChatId === chatId) {
                 updateLiveBubble(accumulated, targetId, true);
-                chatManager.chatHistory.push({ role: 'assistant', content: accumulated });
+                chatManager.chatHistory.push({ role: 'assistant', content: accumulated, timestamp: Date.now() });
                 chatManager.persistCurrentChat(() => gameController.getGameState());
                 renderChatLog();
             } else {
                 const bgChat = chatManager.chatMap.get(chatId);
                 if (bgChat) {
-                    bgChat.messages.push({ role: 'assistant', content: accumulated });
+                    bgChat.messages.push({ role: 'assistant', content: accumulated, timestamp: Date.now() });
                     import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
                 }
             }
@@ -346,12 +347,12 @@ async function simulateCannedResponse(text) {
     flushStreamQueue(targetId);
 
     if (chatManager.currentChatId === chatId) {
-        chatManager.chatHistory.push({ role: 'assistant', content: text });
+        chatManager.chatHistory.push({ role: 'assistant', content: text, timestamp: Date.now() });
         chatManager.persistCurrentChat(() => gameController.getGameState());
     } else {
         const bgChat = chatManager.chatMap.get(chatId);
         if (bgChat) {
-            bgChat.messages.push({ role: 'assistant', content: text });
+            bgChat.messages.push({ role: 'assistant', content: text, timestamp: Date.now() });
             import('./chat-db.js').then(db => db.dbSaveChat(bgChat));
         }
     }
@@ -610,7 +611,7 @@ workerController.onComplete = (chatId, targetId, message) => {
             removeThinkingBubble(targetId);
         } else {
             updateLiveBubble(message, targetId, true);
-            chatManager.chatHistory.push({ role: 'assistant', content: message });
+            chatManager.chatHistory.push({ role: 'assistant', content: message, timestamp: Date.now() });
 
             if (gameController.activeGame) {
                 import('../games/game-logic.js').then(({ extractAIMove }) => {
@@ -634,7 +635,7 @@ workerController.onComplete = (chatId, targetId, message) => {
     } else if (message) {
         const bgChat = chatManager.chatMap.get(chatId);
         if (bgChat) {
-            bgChat.messages.push({ role: 'assistant', content: message });
+            bgChat.messages.push({ role: 'assistant', content: message, timestamp: Date.now() });
 
             if (bgChat.gameState) {
                 import('../games/game-logic.js').then(({ extractAIMove, ChessGame, CheckersGame }) => {
@@ -706,7 +707,7 @@ workerController.onAborted = (chatId, targetId, message) => {
             if (!isSuperseded) {
                 updateLiveBubble(message, targetId, true); // force=true: bypass throttle so the final aborted content always renders
             }
-            chatManager.chatHistory.push({ role: 'assistant', content: message });
+            chatManager.chatHistory.push({ role: 'assistant', content: message, timestamp: Date.now() });
 
             if (!isSuperseded && window.gameController && window.gameController.activeGame) {
                 import('../games/game-logic.js').then(({ extractAIMove }) => {
@@ -734,7 +735,7 @@ workerController.onAborted = (chatId, targetId, message) => {
     } else if (chatId !== chatManager.currentChatId && message && message.trim() !== '') {
         const bgChat = chatManager.chatMap.get(chatId);
         if (bgChat) {
-            bgChat.messages.push({ role: 'assistant', content: message });
+            bgChat.messages.push({ role: 'assistant', content: message, timestamp: Date.now() });
 
             if (bgChat.gameState) {
                 import('../games/game-logic.js').then(({ extractAIMove, ChessGame, CheckersGame }) => {
@@ -995,11 +996,18 @@ function getMessagesWindow(messages) {
         windowed = windowed.filter((m, i) => !(i < lastUserIdx && m.role === 'system'));
     }
 
+    // ── Timestamp injection (non-lite tiers, model context only) ─────────────
+    // Attach compact [YYYY-MM-DD HH:mm] headers to cloned user/assistant messages
+    // BEFORE merging consecutive same-role entries, without mutating chatHistory.
+    const stampedWindow = _tierKey === 'lite'
+        ? windowed
+        : windowed.map(m => applyContextTimestamp(m));
+
     // ── Role-alternation sanitiser ───────────────────────────────────────────
     // Some small models (1B/1.5B) strictly require user/assistant alternation.
     // Merge consecutive same-role messages so the runtime never rejects them.
     let sanitized = [];
-    for (const msg of windowed) {
+    for (const msg of stampedWindow) {
         const last = sanitized[sanitized.length - 1];
         if (last && last.role === msg.role) {
             last.content += '\n\n' + msg.content;
@@ -1019,7 +1027,7 @@ function getMessagesWindow(messages) {
             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
             hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
         });
-        prefixParts.push(`[Current date & time]\n${dateTimeStr}`);
+        prefixParts.push(`[Current date & time]\n${dateTimeStr}\n(History messages may begin with [YYYY-MM-DD HH:mm] timestamps for context — do not echo them in your replies.)`);
         if (chatManager.userNotes && chatManager.userNotes.length > 0) {
             const notesText = chatManager.userNotes.map((n, i) => `[${i + 1}] ${n.text}`).join('\n');
             prefixParts.unshift(`[System Memory — User's Book (encrypted IndexedDB): Use write_note to add, edit_note(index, note) to update, and delete_note(index) to remove entries.]\n${notesText}`);
@@ -1173,7 +1181,7 @@ function sendMessage(preExecutedMove = null) {
 
     const displayMessage = (text || processedText) + (attachmentManager.attachedFiles.length > 0 ? ` [Attached: ${attachmentManager.attachedFiles.map(f => f.name).join(', ')}]` : '');
 
-    chatManager.chatHistory.push({ role: 'user', content: fullPrompt, displayContent: displayMessage });
+    chatManager.chatHistory.push({ role: 'user', content: fullPrompt, displayContent: displayMessage, timestamp: Date.now() });
     appendUserMessage(displayMessage, chatManager.chatHistory.length - 1);
 
     uiManager.cmdInput.value = '';
@@ -1397,7 +1405,7 @@ async function handleToolCalls(message, targetId, originChatId) {
         }
 
         if (calls.length === 0) {
-            targetHistory.push({ role: 'assistant', content: message });
+            targetHistory.push({ role: 'assistant', content: message, timestamp: Date.now() });
             workerController.activeGenerations.delete(originChatId);
             if (isActiveChat) {
                 chatManager.persistCurrentChat(() => gameController.getGameState());
@@ -1410,7 +1418,7 @@ async function handleToolCalls(message, targetId, originChatId) {
         }
 
         // Push the assistant's message with tool calls to history
-        targetHistory.push({ role: 'assistant', content: message });
+        targetHistory.push({ role: 'assistant', content: message, timestamp: Date.now() });
         if (isActiveChat) {
             chatManager.persistCurrentChat(() => gameController.getGameState());
         } else {
@@ -1783,7 +1791,7 @@ async function handleToolCalls(message, targetId, originChatId) {
                     toolName
                 });
                 const formattedResult = _truncateToolResultValue(toolResult, MAX_TOOL_RESULT_CHARS);
-                targetHistory.push({ role: 'system', content: `[Tool Result: ${toolName}]\n${formattedResult}` });
+                targetHistory.push({ role: 'system', content: `[Tool Result: ${toolName}]\n${formattedResult}`, timestamp: Date.now() });
                 if (isActiveChat) {
                     const keepActiveGen = workerController.activeGenerations.get(originChatId) === targetId;
                     chatManager.persistCurrentChat(() => gameController.getGameState());

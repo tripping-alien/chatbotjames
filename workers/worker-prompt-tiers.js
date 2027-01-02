@@ -371,6 +371,35 @@ export function filterActiveMessages(messages = []) {
  *   SmolLM2) never silently drop or reject them.
  * - Consecutive same-role messages are merged cleanly for alternating templates.
  */
+/**
+ * Format a numeric epoch (ms) or date string as a compact local timestamp: YYYY-MM-DD HH:mm.
+ * Returns empty string for missing/invalid timestamps so legacy messages stay untouched.
+ */
+export function formatMessageTimestamp(timestamp) {
+    if (timestamp == null || timestamp === '') return '';
+    const d = typeof timestamp === 'number' ? new Date(timestamp) : new Date(String(timestamp));
+    const ms = d.getTime();
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const _LEADING_TS_RE = /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]/;
+
+/**
+ * Return a cloned message with a compact [YYYY-MM-DD HH:mm] header for model context only.
+ * Never mutates the original message, skips system/tool-result turns (to preserve [Tool Result:]
+ * prefixes), skips messages without a valid timestamp, and is idempotent.
+ */
+export function applyContextTimestamp(msg) {
+    if (!msg || typeof msg.content !== 'string') return msg;
+    if (msg.role !== 'user' && msg.role !== 'assistant') return msg;
+    if (_LEADING_TS_RE.test(msg.content)) return msg;
+    const formatted = formatMessageTimestamp(msg.timestamp);
+    if (!formatted) return msg;
+    return { ...msg, content: `[${formatted}]\n${msg.content}` };
+}
+
 export function buildChatContext(basePrompt, activeMessages = []) {
     const chatContext = [{ role: 'system', content: basePrompt }];
     let hasSeenNonSystem = false;

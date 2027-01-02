@@ -423,7 +423,7 @@ check('worker.js, tools-worker.js, and app.js wire maxChars, structured truncati
     const idxSetActive = appSrc.indexOf('workerController.activeGenerations.set(originChatId, nextTargetId);');
     const idxBubble = appSrc.indexOf("updateLiveBubble('...', nextTargetId);", idxSetActive);
     assert(idxSetActive !== -1 && idxBubble !== -1 && idxSetActive < idxBubble, 'activeGenerations must update before updateLiveBubble');
-    assert(swSrc.includes("const CACHE_NAME = 'JAMES-v5.59';"));
+    assert(swSrc.includes("const CACHE_NAME = 'JAMES-v5.60';"));
 });
 
 const origFetch = globalThis.fetch;
@@ -489,6 +489,31 @@ try {
 } finally {
     globalThis.fetch = origFetch;
 }
+
+import { formatMessageTimestamp, applyContextTimestamp } from '../workers/worker-prompt-tiers.js';
+
+check('formatMessageTimestamp and applyContextTimestamp format cleanly, preserve immutability, and skip system/legacy msgs', () => {
+    const sampleDate = new Date(2027, 0, 2, 5, 47, 0).getTime();
+    assert.strictEqual(formatMessageTimestamp(sampleDate), '2027-01-02 05:47');
+    assert.strictEqual(formatMessageTimestamp(null), '');
+    assert.strictEqual(formatMessageTimestamp('not-a-date'), '');
+
+    const origUser = { role: 'user', content: 'Hello JAMES', timestamp: sampleDate };
+    const stampedUser = applyContextTimestamp(origUser);
+    assert.strictEqual(stampedUser.content, '[2027-01-02 05:47]\nHello JAMES');
+    assert.strictEqual(origUser.content, 'Hello JAMES', 'must not mutate original message');
+    assert.strictEqual(applyContextTimestamp(stampedUser).content, '[2027-01-02 05:47]\nHello JAMES', 'must be idempotent');
+
+    const legacy = { role: 'user', content: 'Old message' };
+    assert.strictEqual(applyContextTimestamp(legacy), legacy, 'legacy messages without timestamp stay untouched');
+
+    const toolRes = { role: 'system', content: '[Tool Result: web_search]\n[]', timestamp: sampleDate };
+    assert.strictEqual(applyContextTimestamp(toolRes), toolRes, 'system/tool-result messages must keep prefix intact');
+
+    assert(appSrc.includes('applyContextTimestamp(m)'));
+    assert(appSrc.includes('timestamp: Date.now()'));
+    assert(appSrc.includes('do not echo them in your replies'));
+});
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
